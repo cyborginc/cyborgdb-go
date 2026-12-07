@@ -12,7 +12,6 @@ import (
 	"time"
 
 	cyborgdb "github.com/cyborginc/cyborgdb-go"
-	"github.com/cyborginc/cyborgdb-go/internal"
 )
 
 // Large-batch behavior, binary/JSON path parity, and training boundaries.
@@ -294,7 +293,7 @@ func includeFixture(t *testing.T) (*cyborgdb.EncryptedIndex, []float32) {
 		Metadata: map[string]interface{}{"n": 1},
 	}
 	contents := "hello"
-	item.SetContents(internal.Contents{String: &contents})
+	item.SetContents(cyborgdb.Contents{String: &contents})
 	if err := index.Upsert(ctx, cyborgdb.VectorItems{item}); err != nil {
 		t.Fatalf("Upsert failed: %v", err)
 	}

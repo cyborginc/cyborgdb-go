@@ -16,16 +16,17 @@ import (
 type recordedRequest struct {
 	Method string
 	Path   string
+	Header http.Header
 	Body   map[string]interface{}
 }
 
 // recordServer returns a test server that answers every request with code and
-// body, and records the last request's method, path, and JSON body.
+// body, and records the last request's method, path, headers, and JSON body.
 func recordServer(t *testing.T, code int, body string) (*httptest.Server, *recordedRequest) {
 	t.Helper()
 	rec := &recordedRequest{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rec.Method, rec.Path, rec.Body = r.Method, r.URL.Path, nil
+		rec.Method, rec.Path, rec.Header, rec.Body = r.Method, r.URL.Path, r.Header.Clone(), nil
 		if raw, _ := io.ReadAll(r.Body); len(raw) > 0 {
 			_ = json.Unmarshal(raw, &rec.Body)
 		}
@@ -152,7 +153,7 @@ func TestDescribePassesTrainingStateThrough(t *testing.T) {
 			srv, _ := recordServer(t, 200, `{
 				"index_name": "idx", "is_trained": false, "index_type": "disk_ivf",
 				"training_state": "`+state+`", "storage_precision": "float32",
-				"dimension": 8, "metric": "euclidean", "n_lists": 1
+				"dimension": 8, "metric": "euclidean", "n_lists": 1, "bm25": null
 			}`)
 			index, _ := keyedIndex(t, srv.URL)
 

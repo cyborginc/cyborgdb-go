@@ -62,7 +62,7 @@ func NewClient(baseURL, apiKey string, verifySSL bool) (*Client, error) {
 
 // ListIndexes returns all encrypted index names
 func (c *Client) ListIndexes(ctx context.Context) ([]string, error) {
-	resp, _, err := c.APIClient.DefaultAPI.ListIndexesV1IndexesListGet(ctx).Execute()
+	resp, _, err := c.APIClient.DefaultAPI.ListIndexes(ctx).Execute()
 	if err != nil {
 		return nil, fmt.Errorf("failed to list indexes: %w", err)
 	}
@@ -71,16 +71,9 @@ func (c *Client) ListIndexes(ctx context.Context) ([]string, error) {
 
 // GetHealth checks the health status of the service
 func (c *Client) GetHealth(ctx context.Context) (map[string]string, error) {
-	health, _, err := c.APIClient.DefaultAPI.HealthCheckV1HealthGet(ctx).Execute()
+	health, _, err := c.APIClient.DefaultAPI.HealthCheck(ctx).Execute()
 	if err != nil {
 		return nil, fmt.Errorf("health check failed: %w", err)
 	}
 	return health, nil
-}
-
-// SetContentsString sets the item's contents to a text string. Contents is an
-// anyOf(bytes, string) wrapper, so this saves callers building one by hand.
-// Kept here, not in the generated model file, so regeneration preserves it.
-func (o *VectorItem) SetContentsString(s string) {
-	o.SetContents(Contents{String: &s})
 }
