@@ -76,9 +76,9 @@ func TestUserCallsSendTheIndexKeyAsAHeader(t *testing.T) {
 	}
 }
 
-// A redirect to another origin is refused, so X-Index-Key and X-API-Key never
-// reach it; a same-origin redirect is followed.
-func TestUserCallsRefuseCrossOriginRedirects(t *testing.T) {
+// No redirect is followed, to another origin or the same one, so X-Index-Key
+// and X-API-Key never reach where it points. The 3xx comes back as an error.
+func TestUserCallsRefuseRedirects(t *testing.T) {
 	other, rec := recordServer(t, 200, `{"users":[]}`)
 	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
@@ -86,29 +86,32 @@ func TestUserCallsRefuseCrossOriginRedirects(t *testing.T) {
 	t.Cleanup(redirector.Close)
 
 	index, _ := keyedIndex(t, redirector.URL)
-	if _, err := index.ListUsers(context.Background()); err == nil {
-		t.Fatal("ListUsers followed a cross-origin redirect")
+	_, err := index.ListUsers(context.Background())
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode() != http.StatusTemporaryRedirect {
+		t.Fatalf("cross-origin redirect: err = %T %v, want *APIError with status 307", err, err)
+	}
+	if !strings.Contains(err.Error(), other.URL) {
+		t.Errorf("error %q does not name the redirect target %s", err, other.URL)
 	}
 	if rec.Method != "" {
 		t.Errorf("the other origin received %s %s with X-Index-Key %q", rec.Method, rec.Path, rec.Header.Get("X-Index-Key"))
 	}
 
+	followed := false
 	mux := http.NewServeMux()
 	mux.HandleFunc("/old/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/v1/indexes/idx/users", http.StatusTemporaryRedirect)
 	})
-	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Index-Key") == "" {
-			t.Error("same-origin redirect dropped X-Index-Key")
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"users":[]}`))
-	})
+	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) { followed = true })
 	same := httptest.NewServer(mux)
 	t.Cleanup(same.Close)
 	index, _ = keyedIndex(t, same.URL+"/old")
-	if _, err := index.ListUsers(context.Background()); err != nil {
-		t.Errorf("same-origin redirect: %v", err)
+	if _, err := index.ListUsers(context.Background()); !errors.As(err, &apiErr) {
+		t.Errorf("same-origin redirect: err = %T %v, want *APIError", err, err)
+	}
+	if followed {
+		t.Error("a same-origin redirect was followed")
 	}
 }
 
