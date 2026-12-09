@@ -43,7 +43,7 @@ func (dst *Contents) UnmarshalJSON(data []byte) error {
 	}
 	var s string
 	if err := json.Unmarshal(data, &s); err == nil {
-		dst.String = &s
+		dst.Bytes, dst.String = nil, &s
 		return nil
 	}
 	return errContentsNotString

@@ -3,6 +3,7 @@ package cyborgdb
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 )
 
@@ -100,5 +101,31 @@ func TestVectorItemJSONRoundTrip(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"vector":[1]}`), &item); err == nil {
 		t.Error("an item without an id unmarshalled")
+	}
+}
+
+// With both fields set, Bytes are sent, but an invalid String is still refused.
+func TestUpsertRejectsInvalidUTF8InEitherContentsField(t *testing.T) {
+	srv, _ := recordServer(t, 200, `{"status":"success","message":"ok"}`)
+	index, _ := keyedIndex(t, srv.URL)
+	good, bad := []byte("ok"), string([]byte{0xff})
+	item := VectorItem{Id: "a", Vector: []float32{1, 0}}
+	item.SetContents(Contents{Bytes: &good, String: &bad})
+	err := index.Upsert(context.Background(), VectorItems{item})
+	var verr *ValidationError
+	if !errors.As(err, &verr) || !errors.Is(err, ErrContentsNotUTF8) {
+		t.Errorf("err = %v, want ValidationError wrapping ErrContentsNotUTF8", err)
+	}
+}
+
+// Decoding a string into Contents that held Bytes leaves only the String.
+func TestContentsUnmarshalClearsBytes(t *testing.T) {
+	b := []byte("old")
+	c := Contents{Bytes: &b}
+	if err := json.Unmarshal([]byte(`"new"`), &c); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if c.Bytes != nil || c.String == nil || *c.String != "new" {
+		t.Errorf("contents = %+v, want only String new", c)
 	}
 }

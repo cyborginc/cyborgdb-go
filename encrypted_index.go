@@ -557,12 +557,15 @@ func (e *EncryptedIndex) Upsert(ctx context.Context, input UpsertInput) error {
 func (e *EncryptedIndex) upsertItems(ctx context.Context, items VectorItems) error {
 	wire := make([]internal.VectorItem, len(items))
 	for i, item := range items {
+		// Check every field that is set, not only the one toWire sends: when
+		// both are set Bytes win, and an invalid String must not slip past.
+		if c := item.Contents.Get(); c != nil &&
+			((c.Bytes != nil && !utf8.Valid(*c.Bytes)) || (c.String != nil && !utf8.ValidString(*c.String))) {
+			return newValidationError(fmt.Errorf("%w: item %d (id %q)", ErrContentsNotUTF8, i, item.Id))
+		}
 		item.Metadata = coerceMapDatetimes(item.Metadata)
 		w, err := item.toWire()
 		if err != nil {
-			return newValidationError(fmt.Errorf("%w: item %d (id %q)", ErrContentsNotUTF8, i, item.Id))
-		}
-		if w.Contents.IsSet() && w.Contents.Get() != nil && !utf8.ValidString(*w.Contents.Get()) {
 			return newValidationError(fmt.Errorf("%w: item %d (id %q)", ErrContentsNotUTF8, i, item.Id))
 		}
 		wire[i] = w

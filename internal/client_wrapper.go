@@ -6,6 +6,7 @@ package internal
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -50,6 +51,7 @@ func NewClient(baseURL, apiKey string, verifySSL bool) (*Client, error) {
 			MaxIdleConnsPerHost: 100,
 			MaxConnsPerHost:     100,
 		},
+		CheckRedirect: sameOriginRedirect,
 	}
 
 	apiClient := NewAPIClient(cfg)
@@ -58,6 +60,21 @@ func NewClient(baseURL, apiKey string, verifySSL bool) (*Client, error) {
 		baseURL:   baseURL,
 		apiKey:    apiKey,
 	}, nil
+}
+
+// sameOriginRedirect refuses redirects to another scheme, host, or port. Go
+// strips Authorization and cookies across hosts but forwards every other
+// header, so X-API-Key and X-Index-Key would reach the new host, as would an
+// index_key body resent on a 307/308. Same-origin redirects are followed, up
+// to the default limit of 10.
+func sameOriginRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if from := via[0].URL; req.URL.Scheme != from.Scheme || req.URL.Host != from.Host {
+		return fmt.Errorf("refusing redirect from %s://%s to another origin %s://%s", from.Scheme, from.Host, req.URL.Scheme, req.URL.Host)
+	}
+	return nil
 }
 
 // ListIndexes returns all encrypted index names

@@ -2,6 +2,11 @@ package cyborgdb
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -66,7 +71,62 @@ func TestUserCallsSendTheIndexKeyAsAHeader(t *testing.T) {
 	if rec.Method != "POST" || rec.Path != "/v1/indexes/idx/users" {
 		t.Errorf("request = %s %s, want POST /v1/indexes/idx/users", rec.Method, rec.Path)
 	}
-	if len(rec.Body) != 1 || rec.Body["permissions"] == nil {
-		t.Errorf("body = %v, want only permissions", rec.Body)
+	if len(rec.Body) != 1 || !reflect.DeepEqual(rec.Body["permissions"], []any{"read", "write"}) {
+		t.Errorf("body = %v, want only permissions [read write]", rec.Body)
+	}
+}
+
+// A redirect to another origin is refused, so X-Index-Key and X-API-Key never
+// reach it; a same-origin redirect is followed.
+func TestUserCallsRefuseCrossOriginRedirects(t *testing.T) {
+	other, rec := recordServer(t, 200, `{"users":[]}`)
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirector.Close)
+
+	index, _ := keyedIndex(t, redirector.URL)
+	if _, err := index.ListUsers(context.Background()); err == nil {
+		t.Fatal("ListUsers followed a cross-origin redirect")
+	}
+	if rec.Method != "" {
+		t.Errorf("the other origin received %s %s with X-Index-Key %q", rec.Method, rec.Path, rec.Header.Get("X-Index-Key"))
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/old/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/v1/indexes/idx/users", http.StatusTemporaryRedirect)
+	})
+	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Index-Key") == "" {
+			t.Error("same-origin redirect dropped X-Index-Key")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"users":[]}`))
+	})
+	same := httptest.NewServer(mux)
+	t.Cleanup(same.Close)
+	index, _ = keyedIndex(t, same.URL+"/old")
+	if _, err := index.ListUsers(context.Background()); err != nil {
+		t.Errorf("same-origin redirect: %v", err)
+	}
+}
+
+// The generated client rejects an over-long index name before sending; that is
+// a ValidationError, not a retryable TransportError. 128 characters is allowed.
+func TestUserCallsRejectLongIndexNamesAsValidation(t *testing.T) {
+	srv, _ := recordServer(t, 200, `{"users":[]}`)
+	index, _ := keyedIndex(t, srv.URL)
+
+	index.indexName = strings.Repeat("a", 129)
+	_, err := index.ListUsers(context.Background())
+	var verr *ValidationError
+	if !errors.As(err, &verr) {
+		t.Fatalf("129-char name: err = %T %v, want *ValidationError", err, err)
+	}
+
+	index.indexName = strings.Repeat("a", 128)
+	if _, err := index.ListUsers(context.Background()); err != nil {
+		t.Errorf("128-char name: %v", err)
 	}
 }

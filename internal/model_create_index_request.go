@@ -29,7 +29,7 @@ type CreateIndexRequest struct {
 	IndexKey NullableString `json:"index_key,omitempty"`
 	// Dimensionality of the vectors. Auto-detected from the first upsert if omitted. With `embedding_model`, it defaults to the model's dimension and must match it if given.
 	Dimension NullableInt32 `json:"dimension,omitempty"`
-	// 32-byte index key as hex. Required on every request to an index created with `index_key`; omit it for a KMS-backed index, whose key the service resolves itself. The user-management operations take the key in this header; every other operation takes `index_key` in the request body.
+	// Text embedding model that turns `contents` and `query_contents` into vectors. Must be one of the models listed by `GET /v1/embedding-models`; the bare name is accepted, in any case. Sets the index dimension; a `dimension` that disagrees with the model returns 400.
 	EmbeddingModel NullableString `json:"embedding_model,omitempty"`
 	// Optional distance metric.
 	Metric NullableString `json:"metric,omitempty"`
