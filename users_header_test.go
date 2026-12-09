@@ -81,7 +81,7 @@ func TestUserCallsSendTheIndexKeyAsAHeader(t *testing.T) {
 func TestUserCallsRefuseRedirects(t *testing.T) {
 	other, rec := recordServer(t, 200, `{"users":[]}`)
 	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
+		http.Redirect(w, r, other.URL+"/v1/indexes/idx/users", http.StatusTemporaryRedirect)
 	}))
 	t.Cleanup(redirector.Close)
 
