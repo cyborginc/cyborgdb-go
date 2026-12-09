@@ -16,10 +16,6 @@ import (
 // model when upserted, so code written against those releases compiles and
 // behaves as before while the wire stays a string.
 
-// errContentsNotUTF8Marshal is what marshaling Contents returns for bytes that
-// are not valid UTF-8, worded as before.
-var errContentsNotUTF8Marshal = errors.New("contents must be valid UTF-8")
-
 // errContentsNotString and errVectorItemNoID word decode failures as the
 // generated models did.
 var (
@@ -68,7 +64,7 @@ func (src Contents) text() (text string, ok bool, err error) {
 	switch {
 	case src.Bytes != nil:
 		if !utf8.Valid(*src.Bytes) {
-			return "", false, errContentsNotUTF8Marshal
+			return "", false, ErrContentsNotUTF8
 		}
 		return string(*src.Bytes), true, nil
 	case src.String != nil:
@@ -260,7 +256,7 @@ func (o *VectorItem) UnmarshalJSON(data []byte) error {
 }
 
 // toWire converts the item to the generated request model, contents as their
-// UTF-8 text. It fails with errContentsNotUTF8Marshal for invalid Bytes.
+// UTF-8 text. It fails with ErrContentsNotUTF8 for invalid Bytes.
 func (o VectorItem) toWire() (internal.VectorItem, error) {
 	wire := internal.VectorItem{Id: o.Id, Vector: o.Vector, Metadata: o.Metadata}
 	if !o.Contents.IsSet() {

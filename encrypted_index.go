@@ -566,7 +566,9 @@ func (e *EncryptedIndex) upsertItems(ctx context.Context, items VectorItems) err
 		item.Metadata = coerceMapDatetimes(item.Metadata)
 		w, err := item.toWire()
 		if err != nil {
-			return newValidationError(fmt.Errorf("%w: item %d (id %q)", ErrContentsNotUTF8, i, item.Id))
+			// Wrap what toWire reports, so a new kind of conversion failure
+			// keeps its own sentinel instead of being called a UTF-8 one.
+			return newValidationError(fmt.Errorf("%w: item %d (id %q)", err, i, item.Id))
 		}
 		wire[i] = w
 	}
