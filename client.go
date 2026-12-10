@@ -146,7 +146,7 @@ func NewClient(baseURL, apiKey string, verifySSL ...bool) (*Client, error) {
 func (c *Client) ListIndexes(ctx context.Context) ([]string, error) {
 	// Calls DefaultAPI directly rather than c.internal.ListIndexes: the
 	// internal wrapper discards *APIResponse, and the status code lives there.
-	resp, apiResp, err := c.internal.APIClient.DefaultAPI.ListIndexesV1IndexesListGet(ctx).Execute()
+	resp, apiResp, err := c.internal.APIClient.DefaultAPI.ListIndexes(ctx).Execute()
 	if err != nil {
 		return nil, fmt.Errorf("failed to list indexes: %w", translateHTTPError(apiResp, err))
 	}
@@ -241,7 +241,7 @@ func (c *Client) CreateIndex(
 		req.Bm25B = *internal.NewNullableFloat32(&b)
 	}
 
-	_, apiResp, err := c.internal.APIClient.DefaultAPI.CreateIndexV1IndexesCreatePost(ctx).
+	_, apiResp, err := c.internal.APIClient.DefaultAPI.CreateIndex(ctx).
 		CreateIndexRequest(req).
 		Execute()
 	if err != nil {
@@ -305,7 +305,7 @@ func (c *Client) LoadIndex(ctx context.Context, indexName string, indexKey []byt
 func (c *Client) GetHealth(ctx context.Context) (map[string]string, error) {
 	// Calls DefaultAPI directly rather than c.internal.GetHealth, for the same
 	// reason as ListIndexes.
-	health, apiResp, err := c.internal.APIClient.DefaultAPI.HealthCheckV1HealthGet(ctx).Execute()
+	health, apiResp, err := c.internal.APIClient.DefaultAPI.HealthCheck(ctx).Execute()
 	if err != nil {
 		return nil, fmt.Errorf("health check failed: %w", translateHTTPError(apiResp, err))
 	}
@@ -341,7 +341,7 @@ func (c *Client) GetTrainingStatus(ctx context.Context) (*TrainingStatus, error)
 //   - []EmbeddingModel: The available models (empty slice if none)
 //   - error: Any error encountered
 func (c *Client) ListEmbeddingModels(ctx context.Context) ([]EmbeddingModel, error) {
-	resp, apiResp, err := c.internal.APIClient.DefaultAPI.ListEmbeddingModelsV1EmbeddingModelsGet(ctx).Execute()
+	resp, apiResp, err := c.internal.APIClient.DefaultAPI.ListEmbeddingModels(ctx).Execute()
 	if err != nil {
 		return nil, fmt.Errorf("failed to list embedding models: %w", translateHTTPError(apiResp, err))
 	}

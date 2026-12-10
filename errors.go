@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/cyborginc/cyborgdb-go/internal"
@@ -208,6 +209,14 @@ func newValidationError(err error) *ValidationError {
 func translateHTTPError(resp *http.Response, err error) error {
 	if err == nil {
 		return nil
+	}
+	// The generated client checks parameters (an index name's length, say)
+	// before sending; those failures never reach the network, so they are not
+	// retryable transport errors. Everything http.Client.Do returns is a
+	// *url.Error.
+	var urlErr *url.Error
+	if resp == nil && !errors.As(err, &urlErr) {
+		return newValidationError(err)
 	}
 	// No response reached us: DNS, connection refused, TLS, timeout.
 	if resp == nil {

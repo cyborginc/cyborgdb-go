@@ -3,7 +3,6 @@ package test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"math"
 	"reflect"
 	"sort"
@@ -357,12 +356,9 @@ func TestTrainedIndexTopKTimesRerankMultCeilingIsEnforced(t *testing.T) {
 	if !strings.Contains(message, "10000") {
 		t.Errorf("the error should state the limit, got: %s", message)
 	}
-	expectFailure(t, "cyborgdb-core#2401", func() string {
-		if !strings.Contains(message, "rerank_mult") {
-			return fmt.Sprintf("the error does not name the parameter responsible: %s", message)
-		}
-		return ""
-	})
+	if !strings.Contains(message, "rerank_mult") {
+		t.Errorf("the error should name the parameter responsible, got: %s", message)
+	}
 }
 
 func TestTrainedIndexTheCeilingIsInclusive(t *testing.T) {

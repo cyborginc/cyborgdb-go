@@ -177,7 +177,7 @@ const (
 // getQueryResultItems extracts query result items from the Results union type.
 // For single queries, returns the result array directly.
 // For batch queries, returns only the first result set (use getBatchQueryResults for full batch validation).
-func getQueryResultItems(results *internal.Results) []internal.QueryResultItem {
+func getQueryResultItems(results *internal.QueryResponseResults) []internal.QueryResultItem {
 	if results == nil {
 		return nil
 	}
@@ -192,7 +192,7 @@ func getQueryResultItems(results *internal.Results) []internal.QueryResultItem {
 
 // getBatchQueryResults extracts all result sets from a batch query.
 // Returns a slice of result slices, one per query vector in the batch.
-func getBatchQueryResults(results *internal.Results) [][]internal.QueryResultItem {
+func getBatchQueryResults(results *internal.QueryResponseResults) [][]internal.QueryResultItem {
 	if results == nil {
 		return nil
 	}

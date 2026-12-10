@@ -9,7 +9,6 @@ import (
 	"time"
 
 	cyborgdb "github.com/cyborginc/cyborgdb-go"
-	"github.com/cyborginc/cyborgdb-go/internal"
 )
 
 // Built-in text embedding (cyborgdb-embed).
@@ -201,7 +200,7 @@ func TestEmbeddingRoundTrip(t *testing.T) {
 		ids[i] = row[0]
 		text := row[1]
 		item := cyborgdb.VectorItem{Id: row[0]}
-		item.SetContents(internal.Contents{String: &text})
+		item.SetContents(cyborgdb.Contents{String: &text})
 		items[i] = item
 	}
 	if upErr := index.Upsert(ctx, items); upErr != nil {

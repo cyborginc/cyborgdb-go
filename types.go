@@ -32,17 +32,7 @@ import (
 // These maintain compatibility with the internal OpenAPI generated models.
 
 // GetResponse represents the response from Get operations, containing retrieved vectors and metadata.
-type GetResponse = internal.GetResponseModel
-
-// VectorItem represents a single vector with ID, vector data, and optional metadata.
-// time.Time values in Metadata are sent as epoch milliseconds; see the package
-// documentation on datetimes.
-type VectorItem = internal.VectorItem
-
-// Contents is a VectorItem's text or byte contents; set exactly one of String
-// or Bytes. For text, item.SetContentsString(s) is the shorthand. Either way it
-// must be valid UTF-8: Bytes are sent as their text, not base64.
-type Contents = internal.Contents
+type GetResponse = internal.GetResponse
 
 // VectorItems is a slice of VectorItem used for type-safe upsert operations.
 type VectorItems []VectorItem

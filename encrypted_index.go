@@ -107,9 +107,9 @@ func (e *EncryptedIndex) indexKeyField() internal.NullableString {
 // describeIndex calls the describe endpoint for indexName. key carries the
 // NullableString IndexKey (unset for KMS-backed indexes). Callers add their own
 // error context.
-func describeIndex(ctx context.Context, client *internal.Client, indexName string, key internal.NullableString) (*internal.IndexInfoResponseModel, error) {
+func describeIndex(ctx context.Context, client *internal.Client, indexName string, key internal.NullableString) (*internal.IndexInfo, error) {
 	req := internal.IndexOperationRequest{IndexName: indexName, IndexKey: key}
-	resp, httpResp, err := client.APIClient.DefaultAPI.GetIndexInfoV1IndexesDescribePost(ctx).
+	resp, httpResp, err := client.APIClient.DefaultAPI.DescribeIndex(ctx).
 		IndexOperationRequest(req).
 		Execute()
 	return resp, translateHTTPError(httpResp, err)
@@ -119,7 +119,7 @@ func describeIndex(ctx context.Context, client *internal.Client, indexName strin
 // documented fields; the service's worker and queue internals stay out of the
 // public API. Callers add their own error context.
 func getTrainingStatus(ctx context.Context, client *internal.Client) (*TrainingStatus, error) {
-	resp, httpResp, err := client.APIClient.DefaultAPI.GetTrainingStatusV1IndexesTrainingStatusGet(ctx).Execute()
+	resp, httpResp, err := client.APIClient.DefaultAPI.GetTrainingStatus(ctx).Execute()
 	if err != nil {
 		return nil, translateHTTPError(httpResp, err)
 	}
@@ -134,7 +134,7 @@ func getTrainingStatus(ctx context.Context, client *internal.Client) (*TrainingS
 }
 
 // nullableQueryOpts converts the optional TopK/NProbes/Greedy query knobs into
-// the Nullable trio shared by QueryRequest, BatchQueryRequest, and
+// the Nullable trio shared by QueryRequest (single or batch) and
 // BinaryQueryRequest. A zero TopK is left unset so the server applies its
 // default; nil NProbes/Greedy are likewise left unset.
 func nullableQueryOpts(topK int32, nProbes *int32, greedy *bool) (internal.NullableInt32, internal.NullableInt32, internal.NullableBool) {
@@ -153,7 +153,7 @@ func nullableQueryOpts(topK int32, nProbes *int32, greedy *bool) (internal.Nulla
 }
 
 // hybridNullables holds the BM25/hybrid text-leg knobs converted into the
-// Nullable/slice wire types shared by QueryRequest, BatchQueryRequest, and
+// Nullable/slice wire types shared by QueryRequest (single or batch) and
 // BinaryQueryRequest. Each unset knob stays at its Nullable zero value, which
 // serializes as "field omitted" — so an index without full-text fields keeps
 // seeing text-free requests.
@@ -377,7 +377,7 @@ func (e *EncryptedIndex) Describe(ctx context.Context) (*IndexDescription, error
 
 // describeResponse converts the describe endpoint's response into the public
 // IndexDescription, so generated models never leak out of the wrapper.
-func describeResponse(resp *internal.IndexInfoResponseModel) *IndexDescription {
+func describeResponse(resp *internal.IndexInfo) *IndexDescription {
 	schema := resp.GetMetadataSchema()
 	if schema == nil {
 		schema = map[string]MetadataFieldPolicy{}
@@ -412,7 +412,7 @@ func describeResponse(resp *internal.IndexInfoResponseModel) *IndexDescription {
 //   - error: Any error encountered during the lookup
 func (e *EncryptedIndex) GetNumVectors(ctx context.Context) (int32, error) {
 	req := internal.IndexOperationRequest{IndexName: e.indexName, IndexKey: e.indexKeyField()}
-	resp, httpResp, err := e.client.APIClient.DefaultAPI.GetIndexSizeV1VectorsNumVectorsPost(ctx).
+	resp, httpResp, err := e.client.APIClient.DefaultAPI.NumVectors(ctx).
 		IndexOperationRequest(req).
 		Execute()
 	if err != nil {
@@ -442,15 +442,15 @@ func (e *EncryptedIndex) GetNumVectors(ctx context.Context) (int32, error) {
 //   - error: Any error encountered (e.g. not using the root key, or invalid permissions)
 func (e *EncryptedIndex) CreateUser(ctx context.Context, permissions []string) (*CreatedUser, error) {
 	// SDK-supplied-KEK indexes: the service needs the index key to unwrap the
-	// root DEK and re-wrap it under the new user's key. KMS-backed indexes
-	// resolve it server-side, so IndexKey is left unset.
-	req := internal.CreateUserRequest{
-		Permissions: permissions,
-		IndexKey:    e.indexKeyField(),
+	// root DEK and re-wrap it under the new user's key. Like ListUsers and
+	// DeleteUser it travels in X-Index-Key, never the body. KMS-backed indexes
+	// resolve it server-side, so the header is left off.
+	request := e.client.APIClient.DefaultAPI.CreateUser(ctx, e.indexName).
+		CreateUserRequest(internal.CreateUserRequest{Permissions: permissions})
+	if e.indexKey != nil {
+		request = request.XIndexKey(*e.indexKey)
 	}
-	resp, httpResp, err := e.client.APIClient.DefaultAPI.CreateUserV1IndexesIndexNameUsersPost(ctx, e.indexName).
-		CreateUserRequest(req).
-		Execute()
+	resp, httpResp, err := request.Execute()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create user: %w", translateHTTPError(httpResp, err))
 	}
@@ -470,7 +470,7 @@ func (e *EncryptedIndex) CreateUser(ctx context.Context, permissions []string) (
 //   - []UserInfo: The index's users and their permissions
 //   - error: Any error encountered (e.g. not using the root key)
 func (e *EncryptedIndex) ListUsers(ctx context.Context) ([]UserInfo, error) {
-	request := e.client.APIClient.DefaultAPI.ListUsersV1IndexesIndexNameUsersGet(ctx, e.indexName)
+	request := e.client.APIClient.DefaultAPI.ListUsers(ctx, e.indexName)
 	if e.indexKey != nil {
 		request = request.XIndexKey(*e.indexKey)
 	}
@@ -498,7 +498,7 @@ func (e *EncryptedIndex) ListUsers(ctx context.Context) ([]UserInfo, error) {
 // Returns:
 //   - error: Any error encountered during deletion
 func (e *EncryptedIndex) DeleteUser(ctx context.Context, userID string) error {
-	request := e.client.APIClient.DefaultAPI.DeleteUserV1IndexesIndexNameUsersUserIdDelete(ctx, e.indexName, userID)
+	request := e.client.APIClient.DefaultAPI.DeleteUser(ctx, e.indexName, userID)
 	if e.indexKey != nil {
 		request = request.XIndexKey(*e.indexKey)
 	}
@@ -555,26 +555,29 @@ func (e *EncryptedIndex) Upsert(ctx context.Context, input UpsertInput) error {
 
 // upsertItems handles standard JSON format upserts.
 func (e *EncryptedIndex) upsertItems(ctx context.Context, items VectorItems) error {
+	wire := make([]internal.VectorItem, len(items))
 	for i, item := range items {
-		if !item.Contents.IsSet() || item.Contents.Get() == nil {
-			continue
-		}
-		c := item.Contents.Get()
-		if (c.Bytes != nil && !utf8.Valid(*c.Bytes)) || (c.String != nil && !utf8.ValidString(*c.String)) {
+		// Check every field that is set, not only the one toWire sends: when
+		// both are set Bytes win, and an invalid String must not slip past.
+		if c := item.Contents.Get(); c != nil &&
+			((c.Bytes != nil && !utf8.Valid(*c.Bytes)) || (c.String != nil && !utf8.ValidString(*c.String))) {
 			return newValidationError(fmt.Errorf("%w: item %d (id %q)", ErrContentsNotUTF8, i, item.Id))
 		}
-	}
-	coerced := make(VectorItems, len(items))
-	for i, item := range items {
 		item.Metadata = coerceMapDatetimes(item.Metadata)
-		coerced[i] = item
+		w, err := item.toWire()
+		if err != nil {
+			// Wrap what toWire reports, so a new kind of conversion failure
+			// keeps its own sentinel instead of being called a UTF-8 one.
+			return newValidationError(fmt.Errorf("%w: item %d (id %q)", err, i, item.Id))
+		}
+		wire[i] = w
 	}
 	req := internal.UpsertRequest{
 		IndexName: e.indexName,
 		IndexKey:  e.indexKeyField(),
-		Items:     coerced,
+		Items:     wire,
 	}
-	_, httpResp, err := e.client.APIClient.DefaultAPI.UpsertVectorsV1VectorsUpsertPost(ctx).
+	_, httpResp, err := e.client.APIClient.DefaultAPI.UpsertVectors(ctx).
 		UpsertRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
@@ -670,34 +673,9 @@ func (e *EncryptedIndex) Query(ctx context.Context, input QueryInput) (*QueryRes
 func (e *EncryptedIndex) queryParams(ctx context.Context, params QueryParams) (*QueryResponse, error) {
 	h := buildHybrid(params.Text, params.TextFields, params.TextFieldWeights, params.RequireAllTerms, params.Alpha, params.RrfK, params.WindowMult)
 
-	// Handle batch queries using BatchQueryRequest (non-binary format)
-	// For binary format with large batches, use QueryBinary() directly
-	if len(params.BatchQueryVectors) > 0 {
-		batchReq := internal.BatchQueryRequest{
-			IndexName:    e.indexName,
-			IndexKey:     e.indexKeyField(),
-			QueryVectors: params.BatchQueryVectors,
-			Filters:      coerceMapDatetimes(params.Filters),
-			Include:      params.Include,
-		}
-
-		batchReq.TopK, batchReq.NProbes, batchReq.Greedy = nullableQueryOpts(params.TopK, params.NProbes, params.Greedy)
-		if params.RerankMult != nil {
-			batchReq.RerankMult = *internal.NewNullableInt32(params.RerankMult)
-		}
-		batchReq.Text, batchReq.TextFields, batchReq.TextFieldWeights = h.Text, h.TextFields, h.TextFieldWeights
-		batchReq.RequireAllTerms, batchReq.Alpha, batchReq.RrfK, batchReq.WindowMult = h.RequireAllTerms, h.Alpha, h.RrfK, h.WindowMult
-
-		request := internal.Request{
-			BatchQueryRequest: &batchReq,
-		}
-		result, httpResp, err := e.client.APIClient.DefaultAPI.QueryVectorsV1VectorsQueryPost(ctx).
-			Request(request).
-			Execute()
-		return result, translateHTTPError(httpResp, err)
-	}
-
-	// Handle single query
+	// One request type carries both shapes: query_vectors is a single vector
+	// or a batch of them. For binary format with large batches, use
+	// BinaryQueryParams instead.
 	req := internal.QueryRequest{
 		IndexName: e.indexName,
 		IndexKey:  e.indexKeyField(),
@@ -705,8 +683,15 @@ func (e *EncryptedIndex) queryParams(ctx context.Context, params QueryParams) (*
 		Include:   params.Include,
 	}
 
-	if params.QueryVector != nil {
-		req.QueryVectors = params.QueryVector
+	switch {
+	case len(params.BatchQueryVectors) > 0:
+		batch := params.BatchQueryVectors
+		req.QueryVectors = *internal.NewNullableQueryRequestQueryVectors(
+			&internal.QueryRequestQueryVectors{ArrayOfArrayOfFloat32: &batch})
+	case params.QueryVector != nil:
+		vector := params.QueryVector
+		req.QueryVectors = *internal.NewNullableQueryRequestQueryVectors(
+			&internal.QueryRequestQueryVectors{ArrayOfFloat32: &vector})
 	}
 
 	// Handle nullable fields
@@ -721,11 +706,8 @@ func (e *EncryptedIndex) queryParams(ctx context.Context, params QueryParams) (*
 	req.Text, req.TextFields, req.TextFieldWeights = h.Text, h.TextFields, h.TextFieldWeights
 	req.RequireAllTerms, req.Alpha, req.RrfK, req.WindowMult = h.RequireAllTerms, h.Alpha, h.RrfK, h.WindowMult
 
-	request := internal.Request{
-		QueryRequest: &req,
-	}
-	result, httpResp, err := e.client.APIClient.DefaultAPI.QueryVectorsV1VectorsQueryPost(ctx).
-		Request(request).
+	result, httpResp, err := e.client.APIClient.DefaultAPI.QueryVectors(ctx).
+		QueryRequest(req).
 		Execute()
 	return result, translateHTTPError(httpResp, err)
 }
@@ -759,7 +741,7 @@ func (e *EncryptedIndex) Get(ctx context.Context, ids []string, include []string
 		Ids:       ids,
 		Include:   include,
 	}
-	result, httpResp, err := e.client.APIClient.DefaultAPI.GetVectorsV1VectorsGetPost(ctx).
+	result, httpResp, err := e.client.APIClient.DefaultAPI.GetVectors(ctx).
 		GetRequest(req).
 		Execute()
 	if err != nil {
@@ -791,7 +773,7 @@ func (e *EncryptedIndex) Delete(ctx context.Context, ids []string) error {
 		IndexKey:  e.indexKeyField(),
 		Ids:       ids,
 	}
-	_, httpResp, err := e.client.APIClient.DefaultAPI.DeleteVectorsV1VectorsDeletePost(ctx).
+	_, httpResp, err := e.client.APIClient.DefaultAPI.DeleteVectors(ctx).
 		DeleteRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
@@ -856,7 +838,7 @@ func (e *EncryptedIndex) Train(ctx context.Context, params TrainParams) error {
 		req.NLists = *internal.NewNullableInt32(params.NLists)
 	}
 
-	_, httpResp, err := e.client.APIClient.DefaultAPI.TrainIndexV1IndexesTrainPost(ctx).
+	_, httpResp, err := e.client.APIClient.DefaultAPI.TrainIndex(ctx).
 		TrainRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
@@ -885,7 +867,7 @@ func (e *EncryptedIndex) DeleteIndex(ctx context.Context) error {
 		IndexName: e.indexName,
 		IndexKey:  e.indexKeyField(),
 	}
-	_, httpResp, err := e.client.APIClient.DefaultAPI.DeleteIndexV1IndexesDeletePost(ctx).
+	_, httpResp, err := e.client.APIClient.DefaultAPI.DeleteIndex(ctx).
 		IndexOperationRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
@@ -969,7 +951,7 @@ func (e *EncryptedIndex) QueryMetadata(ctx context.Context, params QueryMetadata
 		// order_by is an anyOf(str, {field: 1|-1}); a plain field name is the
 		// string arm, with direction carried by Ascending.
 		orderBy := params.OrderBy
-		req.OrderBy = *internal.NewNullableOrderBy(&internal.OrderBy{String: &orderBy})
+		req.OrderBy = *internal.NewNullableQueryMetadataRequestOrderBy(&internal.QueryMetadataRequestOrderBy{String: &orderBy})
 	}
 
 	// BM25 full-text leg: ranks matches by relevance and populates a Score on
@@ -983,7 +965,7 @@ func (e *EncryptedIndex) QueryMetadata(ctx context.Context, params QueryMetadata
 		req.RequireAllTerms = *internal.NewNullableBool(params.RequireAllTerms)
 	}
 
-	result, httpResp, err := e.client.APIClient.DefaultAPI.QueryMetadataV1VectorsQueryMetadataPost(ctx).
+	result, httpResp, err := e.client.APIClient.DefaultAPI.QueryMetadata(ctx).
 		QueryMetadataRequest(req).
 		Execute()
 	return result, translateHTTPError(httpResp, err)
@@ -994,7 +976,7 @@ func (e *EncryptedIndex) ListIDs(ctx context.Context) (*ListIDsResponse, error) 
 		IndexName: e.indexName,
 		IndexKey:  e.indexKeyField(),
 	}
-	result, httpResp, err := e.client.APIClient.DefaultAPI.ListIdsV1VectorsListIdsPost(ctx).
+	result, httpResp, err := e.client.APIClient.DefaultAPI.ListIds(ctx).
 		ListIDsRequest(req).
 		Execute()
 	return result, translateHTTPError(httpResp, err)
@@ -1119,11 +1101,12 @@ func (e *EncryptedIndex) upsertBinary(ctx context.Context, params BinaryUpsertPa
 	// Add contents if provided. Copy into a per-iteration local before taking
 	// its address (see the metadata note above).
 	if len(params.Contents) > 0 {
-		contents := make([]internal.BinaryVectorBatchContentsInner, len(params.Contents))
+		// An empty entry stays nil, which goes out as null: no contents for that vector.
+		contents := make([]*string, len(params.Contents))
 		for i := range params.Contents {
 			if params.Contents[i] != "" {
 				c := params.Contents[i]
-				contents[i] = internal.BinaryVectorBatchContentsInner{String: &c}
+				contents[i] = &c
 			}
 		}
 		batch.Contents = contents
@@ -1135,7 +1118,7 @@ func (e *EncryptedIndex) upsertBinary(ctx context.Context, params BinaryUpsertPa
 		Batch:     batch,
 	}
 
-	_, httpResp, err := e.client.APIClient.DefaultAPI.UpsertVectorsBinaryV1VectorsUpsertBinaryPost(ctx).
+	_, httpResp, err := e.client.APIClient.DefaultAPI.UpsertVectorsBinary(ctx).
 		BinaryUpsertRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
@@ -1194,7 +1177,7 @@ func (e *EncryptedIndex) queryBinary(ctx context.Context, params BinaryQueryPara
 	req.Text, req.TextFields, req.TextFieldWeights = h.Text, h.TextFields, h.TextFieldWeights
 	req.RequireAllTerms, req.Alpha, req.RrfK, req.WindowMult = h.RequireAllTerms, h.Alpha, h.RrfK, h.WindowMult
 
-	result, httpResp, err := e.client.APIClient.DefaultAPI.QueryVectorsBinaryV1VectorsQueryBinaryPost(ctx).
+	result, httpResp, err := e.client.APIClient.DefaultAPI.QueryVectorsBinary(ctx).
 		BinaryQueryRequest(req).
 		Execute()
 	return result, translateHTTPError(httpResp, err)

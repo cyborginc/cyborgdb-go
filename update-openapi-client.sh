@@ -6,7 +6,7 @@ set -e
 # sibling checkout; set CYBORGDB_SERVICE_DIR to point elsewhere, or pass the
 # spec's path directly.
 SERVICE_DIR="${CYBORGDB_SERVICE_DIR:-../cyborgdb-service}"
-SPEC="${1:-$SERVICE_DIR/openapi.json}"
+SPEC="${1:-$SERVICE_DIR/openapi/openapi.json}"
 
 echo "Generating Go client from $SPEC..."
 
@@ -22,6 +22,27 @@ if ! command -v openapi-generator-cli &> /dev/null; then
     echo "Installing openapi-generator-cli..."
     npm install -g @openapitools/openapi-generator-cli
 fi
+
+# OpenAPI Generator 7.22.0 attaches the wrong description to a property whose
+# schema carries `examples` (embedding_model got the X-Index-Key header's
+# text). Examples don't affect the generated code, so drop them. Keep in
+# step with the same block in the other SDKs' regen scripts.
+SPEC_TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$SPEC_TMP_DIR"' EXIT
+node -e '
+const fs = require("fs");
+const strip = (v) => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (v && typeof v === "object") {
+        const out = {};
+        for (const [k, x] of Object.entries(v)) if (k !== "examples") out[k] = strip(x);
+        return out;
+    }
+    return v;
+};
+fs.writeFileSync(process.argv[2], JSON.stringify(strip(JSON.parse(fs.readFileSync(process.argv[1], "utf8"))), null, 2));
+' "$SPEC" "$SPEC_TMP_DIR/openapi.json"
+SPEC="$SPEC_TMP_DIR/openapi.json"
 
 # Backup custom wrapper file
 echo "Backing up custom files..."
@@ -45,131 +66,28 @@ openapi-generator-cli generate \
 echo "Restoring custom files..."
 cp /tmp/client_wrapper.go.bak internal/client_wrapper.go
 
-# Fix binary type issues (OpenAPI Generator bug with format:binary in Go)
 echo "Fixing generated code issues..."
 
-# Fix model_contents.go - completely replace the broken file
-cat > internal/model_contents.go << 'EOF'
-package internal
-
-import (
-	"encoding/json"
-	"fmt"
-	"unicode/utf8"
-)
-
-type Contents struct {
-	Bytes  *[]byte
-	String *string
-}
-
-func (dst *Contents) UnmarshalJSON(data []byte) error {
-	if string(data) == "" || string(data) == "{}" || string(data) == "null" {
-		return nil
-	}
-	var s string
-	if err := json.Unmarshal(data, &s); err == nil {
-		dst.String = &s
-		return nil
-	}
-	return fmt.Errorf("data failed to match schemas in anyOf(Contents)")
-}
-
-func (src Contents) MarshalJSON() ([]byte, error) {
-	if src.Bytes != nil {
-		// Contents are UTF-8 text over the service; base64 would be stored as-is.
-		if !utf8.Valid(*src.Bytes) {
-			return nil, fmt.Errorf("contents must be valid UTF-8")
-		}
-		return json.Marshal(string(*src.Bytes))
-	}
-	if src.String != nil {
-		return json.Marshal(src.String)
-	}
-	return []byte("null"), nil
-}
-
-type NullableContents struct {
-	value *Contents
-	isSet bool
-}
-
-func (v NullableContents) Get() *Contents { return v.value }
-func (v *NullableContents) Set(val *Contents) { v.value = val; v.isSet = true }
-func (v NullableContents) IsSet() bool { return v.isSet }
-func (v *NullableContents) Unset() { v.value = nil; v.isSet = false }
-func NewNullableContents(val *Contents) *NullableContents { return &NullableContents{value: val, isSet: true} }
-func (v NullableContents) MarshalJSON() ([]byte, error) { return json.Marshal(v.value) }
-func (v *NullableContents) UnmarshalJSON(src []byte) error { v.isSet = true; return json.Unmarshal(src, &v.value) }
-EOF
-
-# Fix model_binary_vector_batch_contents_inner.go
-cat > internal/model_binary_vector_batch_contents_inner.go << 'EOF'
-package internal
-
-import (
-	"encoding/json"
-	"fmt"
-	"unicode/utf8"
-)
-
-type BinaryVectorBatchContentsInner struct {
-	Bytes  *[]byte
-	String *string
-}
-
-func (dst *BinaryVectorBatchContentsInner) UnmarshalJSON(data []byte) error {
-	if string(data) == "" || string(data) == "{}" || string(data) == "null" {
-		return nil
-	}
-	var s string
-	if err := json.Unmarshal(data, &s); err == nil {
-		dst.String = &s
-		return nil
-	}
-	return fmt.Errorf("data failed to match schemas in anyOf(BinaryVectorBatchContentsInner)")
-}
-
-func (src BinaryVectorBatchContentsInner) MarshalJSON() ([]byte, error) {
-	if src.Bytes != nil {
-		// Contents are UTF-8 text over the service; base64 would be stored as-is.
-		if !utf8.Valid(*src.Bytes) {
-			return nil, fmt.Errorf("contents must be valid UTF-8")
-		}
-		return json.Marshal(string(*src.Bytes))
-	}
-	if src.String != nil {
-		return json.Marshal(src.String)
-	}
-	return []byte("null"), nil
-}
-
-type NullableBinaryVectorBatchContentsInner struct {
-	value *BinaryVectorBatchContentsInner
-	isSet bool
-}
-
-func (v NullableBinaryVectorBatchContentsInner) Get() *BinaryVectorBatchContentsInner { return v.value }
-func (v *NullableBinaryVectorBatchContentsInner) Set(val *BinaryVectorBatchContentsInner) { v.value = val; v.isSet = true }
-func (v NullableBinaryVectorBatchContentsInner) IsSet() bool { return v.isSet }
-func (v *NullableBinaryVectorBatchContentsInner) Unset() { v.value = nil; v.isSet = false }
-func NewNullableBinaryVectorBatchContentsInner(val *BinaryVectorBatchContentsInner) *NullableBinaryVectorBatchContentsInner { return &NullableBinaryVectorBatchContentsInner{value: val, isSet: true} }
-func (v NullableBinaryVectorBatchContentsInner) MarshalJSON() ([]byte, error) { return json.Marshal(v.value) }
-func (v *NullableBinaryVectorBatchContentsInner) UnmarshalJSON(src []byte) error { v.isSet = true; return json.Unmarshal(src, &v.value) }
-EOF
-
-# Fix model_get_result_item_model.go
-sed -i '' 's/"os"//g' internal/model_get_result_item_model.go
-sed -i '' 's/Nullable\*os\.File/NullableString/g' internal/model_get_result_item_model.go
-sed -i '' 's/\*\*os\.File/\*string/g' internal/model_get_result_item_model.go
-sed -i '' 's/\*os\.File/string/g' internal/model_get_result_item_model.go
+# The contract carries contents as a plain (nullable) string, so the generator
+# emits no format:binary types any more and the old hand-written Contents /
+# BinaryVectorBatchContentsInner models and the os.File rewrite of
+# GetResultItem are gone. Fail loudly if format:binary ever comes back rather
+# than shipping *os.File in a model.
+if grep -l 'os\.File' internal/model_*.go 2>/dev/null; then
+    echo "Error: a generated model uses *os.File (format:binary in the spec); contents must be UTF-8 strings"
+    exit 1
+fi
 
 # Fix DisallowUnknownFields - server may return extra fields not in OpenAPI spec
 # This allows the client to accept responses with additional fields
 echo "Removing strict field checking..."
 for f in internal/model_*.go; do
-    sed -i '' 's/decoder.DisallowUnknownFields()//g' "$f" 2>/dev/null || true
+    sed -i '' 's/decoder.DisallowUnknownFields()//g' "$f"
 done
+if grep -l 'DisallowUnknownFields' internal/model_*.go; then
+    echo "Error: strict field checking left in the models above"
+    exit 1
+fi
 
 # Debug logging dumps the full request/response, leaking the X-API-Key header,
 # request bodies (index keys), and response bodies (minted user keys). Log only
@@ -178,6 +96,10 @@ echo "Stripping sensitive data from debug logging..."
 sed -i '' 's|dump, err := httputil.DumpRequestOut(request, true)|dump, err := []byte(fmt.Sprintf("%s %s", request.Method, request.URL.Path)), error(nil)|' internal/client.go
 sed -i '' 's|dump, err := httputil.DumpResponse(resp, true)|dump, err := []byte(resp.Status), error(nil)|' internal/client.go
 sed -i '' '\|"net/http/httputil"|d' internal/client.go
+if grep -q 'httputil\.Dump' internal/client.go; then
+    echo "Error: internal/client.go still dumps full requests/responses in debug logging"
+    exit 1
+fi
 
 # Clean up extra generated files
 echo "Cleaning up extra files..."
