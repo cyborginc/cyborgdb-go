@@ -31,7 +31,7 @@ func boolPtr(b bool) *bool { return &b }
 // qmIndex creates an index whose `color` field opts into the regex dictionary,
 // `shape` is indexed but not pattern, and `hidden` opts out of indexing.
 // Even-numbered ids are red/square/secret, odd are green/circle/public.
-func qmIndex(t *testing.T, schema map[string]cyborgdb.MetadataFieldPolicy) *cyborgdb.EncryptedIndex {
+func qmIndex(t *testing.T, schema map[string]cyborgdb.MetadataFieldPolicy) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	name := generateUniqueName("query_metadata_")
@@ -40,9 +40,9 @@ func qmIndex(t *testing.T, schema map[string]cyborgdb.MetadataFieldPolicy) *cybo
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName:      name,
-		IndexKey:       generateRandomKey(),
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: name,
+		EncryptionKey:  generateRandomKey(),
 		Dimension:      &dim,
 		Metric:         &metric,
 		MetadataSchema: schema,
@@ -53,7 +53,7 @@ func qmIndex(t *testing.T, schema map[string]cyborgdb.MetadataFieldPolicy) *cybo
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	vectors := generateRandomVectors(qmCount, qmDim)
@@ -121,7 +121,7 @@ func sameIDs(got, want []string) bool {
 	return reflect.DeepEqual(sortedSet(got), sortedSet(want))
 }
 
-func queryMeta(t *testing.T, index *cyborgdb.EncryptedIndex, params cyborgdb.QueryMetadataParams) []string {
+func queryMeta(t *testing.T, index *cyborgdb.Collection, params cyborgdb.QueryMetadataParams) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -129,14 +129,14 @@ func queryMeta(t *testing.T, index *cyborgdb.EncryptedIndex, params cyborgdb.Que
 	if err != nil {
 		t.Fatalf("QueryMetadata(%v) failed: %v", params.Filters, err)
 	}
-	if int(resp.Count) != len(resp.Ids) {
-		t.Errorf("count %d disagrees with %d ids", resp.Count, len(resp.Ids))
+	if len(resp.Results) != len(resp.Ids) {
+		t.Errorf("%d results disagree with %d ids", len(resp.Results), len(resp.Ids))
 	}
 	return resp.Ids
 }
 
 // queryIDs runs the same filter through the vector path, for comparison.
-func queryIDs(t *testing.T, index *cyborgdb.EncryptedIndex, filters map[string]interface{}) []string {
+func queryIDs(t *testing.T, index *cyborgdb.Collection, filters map[string]interface{}) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -359,7 +359,7 @@ func datetimePlusDays(n int) time.Time {
 
 // datetimeIndex seeds t0/t1/t2 ten days apart, carrying each timestamp both as
 // a native time.Time and as epoch millis.
-func datetimeIndex(t *testing.T) *cyborgdb.EncryptedIndex {
+func datetimeIndex(t *testing.T) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	dim := int32(8)
@@ -367,11 +367,11 @@ func datetimeIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: generateUniqueName("datetime_"),
-		IndexKey:  generateRandomKey(),
-		Dimension: &dim,
-		Metric:    &metric,
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName("datetime_"),
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      &dim,
+		Metric:         &metric,
 		MetadataSchema: map[string]cyborgdb.MetadataFieldPolicy{
 			"created":    {Filterable: boolPtr(true)},
 			"created_ms": {Filterable: boolPtr(true)},
@@ -383,7 +383,7 @@ func datetimeIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	vectors := generateRandomVectors(3, 8)

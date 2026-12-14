@@ -15,10 +15,9 @@ import (
 	"fmt"
 )
 
-
 // QueryResponseResults List of search results.
 type QueryResponseResults struct {
-	ArrayOfQueryResultItem *[]QueryResultItem
+	ArrayOfQueryResultItem        *[]QueryResultItem
 	ArrayOfArrayOfQueryResultItem *[][]QueryResultItem
 }
 
@@ -26,7 +25,7 @@ type QueryResponseResults struct {
 func (dst *QueryResponseResults) UnmarshalJSON(data []byte) error {
 	var err error
 	// try to unmarshal JSON data into ArrayOfQueryResultItem
-	err = json.Unmarshal(data, &dst.ArrayOfQueryResultItem);
+	err = json.Unmarshal(data, &dst.ArrayOfQueryResultItem)
 	if err == nil {
 		jsonArrayOfQueryResultItem, _ := json.Marshal(dst.ArrayOfQueryResultItem)
 		if string(jsonArrayOfQueryResultItem) == "{}" { // empty struct
@@ -39,7 +38,7 @@ func (dst *QueryResponseResults) UnmarshalJSON(data []byte) error {
 	}
 
 	// try to unmarshal JSON data into ArrayOfArrayOfQueryResultItem
-	err = json.Unmarshal(data, &dst.ArrayOfArrayOfQueryResultItem);
+	err = json.Unmarshal(data, &dst.ArrayOfArrayOfQueryResultItem)
 	if err == nil {
 		jsonArrayOfArrayOfQueryResultItem, _ := json.Marshal(dst.ArrayOfArrayOfQueryResultItem)
 		if string(jsonArrayOfArrayOfQueryResultItem) == "{}" { // empty struct
@@ -66,7 +65,6 @@ func (src QueryResponseResults) MarshalJSON() ([]byte, error) {
 
 	return nil, nil // no data in anyOf schemas
 }
-
 
 type NullableQueryResponseResults struct {
 	value *QueryResponseResults
@@ -103,5 +101,3 @@ func (v *NullableQueryResponseResults) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

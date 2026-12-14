@@ -140,7 +140,7 @@ func (h *handler) clientNew(p params) any {
 }
 
 func (h *handler) listIndexes(p params) any {
-	names, err := h.clientOf(p).ListIndexes(ctx)
+	names, err := h.clientOf(p).ListCollections(ctx)
 	native(err)
 	return names
 }
@@ -160,7 +160,16 @@ func (h *handler) embeddingModels(p params) any {
 func (h *handler) trainingStatus(p params) any {
 	status, err := h.clientOf(p).GetTrainingStatus(ctx)
 	native(err)
-	return status
+	// The protocol also reports queued_indexes, the old name for
+	// queued_collections, which the SDK's TrainingStatus never had.
+	return map[string]any{
+		"training_collections": status.TrainingCollections,
+		"training_indexes":     status.TrainingCollections,
+		"queued_collections":   status.QueuedCollections,
+		"queued_indexes":       status.QueuedCollections,
+		"currently_training":   status.CurrentlyTraining,
+		"worker_running":       status.WorkerRunning,
+	}
 }
 
 // schemaOf decodes metadata_schema strictly: a shape MetadataFieldPolicy can't hold isn't expressible.
@@ -194,9 +203,9 @@ func (h *handler) createIndex(p params) any {
 	c := h.clientOf(p)
 	as := str(p.need("as"), "as")
 	reject(p, "kms")
-	o := &cyborgdb.CreateIndexParams{IndexName: str(p.need("name"), "name")}
+	o := &cyborgdb.CreateCollectionParams{CollectionName: str(p.need("name"), "name")}
 	if v, ok := p.opt("key"); ok {
-		o.IndexKey = bytesOf(v, "key")
+		o.EncryptionKey = bytesOf(v, "key")
 	}
 	if v, ok := p.opt("kms_name"); ok {
 		o.KmsName = ptr(str(v, "kms_name"))
@@ -225,7 +234,7 @@ func (h *handler) createIndex(p params) any {
 	if v, ok := p.opt("bm25_b"); ok {
 		o.Bm25B = ptr(num(v, "bm25_b"))
 	}
-	ix, err := c.CreateIndex(ctx, o)
+	ix, err := c.CreateCollection(ctx, o)
 	native(err)
 	h.indexes[as] = ix
 	return nil
@@ -239,7 +248,7 @@ func (h *handler) loadIndex(p params) any {
 	if v, ok := p.opt("key"); ok {
 		key = bytesOf(v, "key")
 	}
-	ix, err := c.LoadIndex(ctx, str(p.need("name"), "name"), key)
+	ix, err := c.LoadCollection(ctx, str(p.need("name"), "name"), key)
 	native(err)
 	h.indexes[as] = ix
 	return nil
@@ -252,14 +261,15 @@ func (h *handler) describe(p params) any {
 	native(err)
 	b, err := json.Marshal(d)
 	if err != nil {
-		failf(codeAdapter, "encode IndexDescription: %v", err)
+		failf(codeAdapter, "encode CollectionDescription: %v", err)
 	}
 	var out map[string]json.RawMessage
 	if err := json.Unmarshal(b, &out); err != nil {
-		failf(codeAdapter, "decode IndexDescription: %v", err)
+		failf(codeAdapter, "decode CollectionDescription: %v", err)
 	}
-	out["name"] = out["index_name"] // the contract calls it `name`
-	delete(out, "index_name")
+	out["name"] = out["collection_name"] // the contract calls it `name`
+	delete(out, "collection_name")
+	delete(out, "index_name") // the deprecated copy of the name
 	return out
 }
 
@@ -270,7 +280,7 @@ func (h *handler) numVectors(p params) any {
 }
 
 func (h *handler) deleteIndex(p params) any {
-	native(h.indexOf(p, "key").DeleteIndex(ctx))
+	native(h.indexOf(p, "key").DeleteCollection(ctx))
 	return nil
 }
 
@@ -320,18 +330,15 @@ func jsonItems(items []params) cyborgdb.VectorItems {
 				if !isNull(x) {
 					out[i].Vector = vectorOf(x)
 				}
-			case "contents":
+			case "contents": // the protocol's name for the document
 				if isNull(x) {
-					out[i].SetContentsNil()
-					break
+					break // no document is the same as a null one
 				}
 				var s string
-				if json.Unmarshal(x, &s) == nil {
-					out[i].SetContents(cyborgdb.Contents{String: &s})
-				} else {
-					b := bytesOf(x, "contents")
-					out[i].SetContents(cyborgdb.Contents{Bytes: &b})
+				if json.Unmarshal(x, &s) != nil {
+					s = string(bytesOf(x, "contents"))
 				}
+				out[i].Document = &s
 			case "metadata":
 				if !isNull(x) {
 					out[i].Metadata = metadataOf(x)
@@ -435,7 +442,7 @@ func binaryColumns(items []params) cyborgdb.BinaryUpsertParams {
 					failf(codeUnsupported, "the binary upsert can't tell empty contents from none")
 				}
 			}
-			b.Contents = append(b.Contents, s)
+			b.Documents = append(b.Documents, s)
 		}
 	}
 	return b
@@ -456,8 +463,8 @@ func (h *handler) get(p params) any {
 		if r.Vector != nil {
 			row["vector"] = f32Out(r.Vector)
 		}
-		if r.Contents.IsSet() {
-			if s := r.Contents.Get(); s != nil {
+		if r.Document.IsSet() { // the protocol calls the document contents
+			if s := r.Document.Get(); s != nil {
 				row["contents"] = bytesOut([]byte(*s))
 			} else {
 				row["contents"] = nil
@@ -593,9 +600,9 @@ func (h *handler) query(p params) any {
 		if v, ok := p.opt("contents"); ok {
 			var s string
 			if json.Unmarshal(v, &s) != nil {
-				failf(codeUnsupported, "QueryContents takes one string")
+				failf(codeUnsupported, "QueryDocument takes one string")
 			}
-			qp.QueryContents = &s
+			qp.QueryDocument = &s
 		}
 		input = qp
 	}

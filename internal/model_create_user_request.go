@@ -11,15 +11,15 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
 // checks if the CreateUserRequest type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &CreateUserRequest{}
 
-// CreateUserRequest Request model for minting a user API key scoped to one index.
+// CreateUserRequest Request model for minting a user API key scoped to one collection.
 type CreateUserRequest struct {
 	// Subset of {\"read\", \"write\"}; at least one.
 	Permissions []string `json:"permissions"`
@@ -70,7 +70,7 @@ func (o *CreateUserRequest) SetPermissions(v []string) {
 }
 
 func (o CreateUserRequest) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -96,10 +96,10 @@ func (o *CreateUserRequest) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -108,7 +108,7 @@ func (o *CreateUserRequest) UnmarshalJSON(data []byte) (err error) {
 	varCreateUserRequest := _CreateUserRequest{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varCreateUserRequest)
 
 	if err != nil {
@@ -155,5 +155,3 @@ func (v *NullableCreateUserRequest) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

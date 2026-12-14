@@ -11,8 +11,8 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
@@ -27,7 +27,7 @@ type QueryResultItem struct {
 	Distance NullableFloat32 `json:"distance,omitempty"`
 	// Fused relevance score on a hybrid (`text=...`) query (larger = more relevant).
 	Score NullableFloat32 `json:"score,omitempty"`
-	// Arbitrary JSON object stored alongside the vector. Schemaless — the index's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.
+	// Arbitrary JSON object stored alongside the vector. Schemaless — the collection's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	// The retrieved vector (if included in response).
 	Vector []float32 `json:"vector,omitempty"`
@@ -109,6 +109,7 @@ func (o *QueryResultItem) HasDistance() bool {
 func (o *QueryResultItem) SetDistance(v float32) {
 	o.Distance.Set(&v)
 }
+
 // SetDistanceNil sets the value for Distance to be an explicit nil
 func (o *QueryResultItem) SetDistanceNil() {
 	o.Distance.Set(nil)
@@ -151,6 +152,7 @@ func (o *QueryResultItem) HasScore() bool {
 func (o *QueryResultItem) SetScore(v float32) {
 	o.Score.Set(&v)
 }
+
 // SetScoreNil sets the value for Score to be an explicit nil
 func (o *QueryResultItem) SetScoreNil() {
 	o.Score.Set(nil)
@@ -228,7 +230,7 @@ func (o *QueryResultItem) SetVector(v []float32) {
 }
 
 func (o QueryResultItem) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -266,10 +268,10 @@ func (o *QueryResultItem) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -278,7 +280,7 @@ func (o *QueryResultItem) UnmarshalJSON(data []byte) (err error) {
 	varQueryResultItem := _QueryResultItem{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varQueryResultItem)
 
 	if err != nil {
@@ -325,5 +327,3 @@ func (v *NullableQueryResultItem) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

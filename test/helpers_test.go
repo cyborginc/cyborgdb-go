@@ -71,7 +71,7 @@ func generateTestVectors(count, dimension int) [][]float32 {
 
 // visibleIDs returns every id QueryMetadata currently reports, or nil on error
 // — the index may not be queryable for a moment right after creation.
-func visibleIDs(index *cyborgdb.EncryptedIndex) map[string]bool {
+func visibleIDs(index *cyborgdb.Collection) map[string]bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	resp, err := index.QueryMetadata(ctx, cyborgdb.QueryMetadataParams{})
@@ -91,7 +91,7 @@ func visibleIDs(index *cyborgdb.EncryptedIndex) map[string]bool {
 // worlds — flaky on a loaded machine, wasted time on an idle one — so poll for
 // the condition and fail with a useful message if it never arrives. Mirrors py
 // tests/helpers.py wait_for_ids.
-func waitForIDs(t *testing.T, index *cyborgdb.EncryptedIndex, expected []string) {
+func waitForIDs(t *testing.T, index *cyborgdb.Collection, expected []string) {
 	t.Helper()
 	var missing []string
 	ok := pollUntil(propagationTimeout, func() bool {
@@ -112,7 +112,7 @@ func waitForIDs(t *testing.T, index *cyborgdb.EncryptedIndex, expected []string)
 
 // waitUntilIDsGone blocks until none of gone are visible — the delete-side
 // counterpart to waitForIDs.
-func waitUntilIDsGone(t *testing.T, index *cyborgdb.EncryptedIndex, gone []string) {
+func waitUntilIDsGone(t *testing.T, index *cyborgdb.Collection, gone []string) {
 	t.Helper()
 	var remaining []string
 	ok := pollUntil(propagationTimeout, func() bool {
@@ -260,18 +260,18 @@ func newIsolatedClient(t *testing.T) *cyborgdb.Client {
 
 // newIsolatedIndex creates a uniquely-named IVFFlat index with its own cleanup.
 // Must be called from the test goroutine (uses t.Fatalf). Registers cleanup via t.Cleanup.
-func newIsolatedIndex(t *testing.T, client *cyborgdb.Client, prefix string, dimension int32) (*cyborgdb.EncryptedIndex, string) {
+func newIsolatedIndex(t *testing.T, client *cyborgdb.Client, prefix string, dimension int32) (*cyborgdb.Collection, string) {
 	t.Helper()
 	name := generateUniqueName(prefix + "_")
 	key := generateRandomKey()
 	metric := "euclidean"
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: name,
-		IndexKey:  key,
-		Dimension: &dimension,
-		Metric:    &metric,
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: name,
+		EncryptionKey:  key,
+		Dimension:      &dimension,
+		Metric:         &metric,
 	})
 	if err != nil {
 		t.Fatalf("Failed to create index %s: %v", name, err)
@@ -279,14 +279,14 @@ func newIsolatedIndex(t *testing.T, client *cyborgdb.Client, prefix string, dime
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 	return index, name
 }
 
 // concUpsertBatch upserts a batch of random vectors. Returns error instead of calling
 // t.Fatal, making it safe to call from any goroutine.
-func concUpsertBatch(index *cyborgdb.EncryptedIndex, idPrefix string, count, dimension int) ([]string, error) {
+func concUpsertBatch(index *cyborgdb.Collection, idPrefix string, count, dimension int) ([]string, error) {
 	vectors := generateRandomVectors(count, dimension)
 	ids := make([]string, count)
 	for i := 0; i < count; i++ {
@@ -302,7 +302,7 @@ func concUpsertBatch(index *cyborgdb.EncryptedIndex, idPrefix string, count, dim
 }
 
 // seedIndex upserts seed data from the test goroutine. Calls t.Fatalf on error.
-func seedIndex(t *testing.T, index *cyborgdb.EncryptedIndex, prefix string, count, dimension int) {
+func seedIndex(t *testing.T, index *cyborgdb.Collection, prefix string, count, dimension int) {
 	t.Helper()
 	ids, err := concUpsertBatch(index, prefix, count, dimension)
 	if err != nil {

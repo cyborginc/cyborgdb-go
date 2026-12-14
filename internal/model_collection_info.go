@@ -11,49 +11,49 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
-// checks if the IndexInfo type satisfies the MappedNullable interface at compile time
-var _ MappedNullable = &IndexInfo{}
+// checks if the CollectionInfo type satisfies the MappedNullable interface at compile time
+var _ MappedNullable = &CollectionInfo{}
 
-// IndexInfo Response model for retrieving information about an index.
-type IndexInfo struct {
-	// The name of the index.
-	IndexName string `json:"index_name"`
-	// Indicates whether the index has been trained.
+// CollectionInfo Response model for retrieving information about a collection.
+type CollectionInfo struct {
+	// The name of the collection.
+	CollectionName string `json:"collection_name"`
+	// Indicates whether the collection's index has been trained.
 	IsTrained bool `json:"is_trained"`
 	// Index structure, e.g. `disk_ivf`.
 	IndexType string `json:"index_type"`
-	// Where the index is in its training lifecycle, as the engine reports it. `training` means a train is running now; an index waiting in the service's training queue still reports its current state. `is_trained` is this field being `trained`.
+	// Where the collection's index is in its training lifecycle, as the engine reports it. `training` means a train is running now; a collection waiting in the service's training queue still reports its current state. `is_trained` is this field being `trained`.
 	TrainingState string `json:"training_state"`
-	// Registry name of the model the index was created with, which fixed its dimension; null when it has none.
+	// Registry name of the model the collection was created with, which fixed its dimension; null when it has none.
 	EmbeddingModel NullableString `json:"embedding_model,omitempty"`
 	// On-disk rerank-vector format, chosen at create and immutable. `float32` when create did not set one.
 	StoragePrecision string `json:"storage_precision"`
-	// Dimensionality of the vectors. `0` before the first upsert when create_index was called without an explicit dimension (auto-detect).
+	// Dimensionality of the vectors. `0` before the first upsert when the collection was created without an explicit dimension (auto-detect).
 	Dimension int32 `json:"dimension"`
-	// Distance metric (`euclidean`, `cosine`, or `squared_euclidean`).
+	// Distance metric.
 	Metric string `json:"metric"`
 	// Number of inverted lists in the IVF index. `1` for untrained indexes.
 	NLists int32 `json:"n_lists"`
-	// Per-field metadata indexing overrides recorded at create time. Empty when the index uses the default index-everything posture.
+	// Per-field metadata indexing overrides recorded at create time. Empty when the collection uses the default index-everything posture.
 	MetadataSchema map[string]MetadataFieldPolicy `json:"metadata_schema,omitempty"`
-	// BM25 scoring config when the index has at least one full_text field; `None` otherwise.
+	// BM25 scoring config when the collection has at least one full_text field; `None` otherwise.
 	Bm25 NullableBM25Config `json:"bm25"`
 }
 
-type _IndexInfo IndexInfo
+type _CollectionInfo CollectionInfo
 
-// NewIndexInfo instantiates a new IndexInfo object
+// NewCollectionInfo instantiates a new CollectionInfo object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewIndexInfo(indexName string, isTrained bool, indexType string, trainingState string, storagePrecision string, dimension int32, metric string, nLists int32, bm25 NullableBM25Config) *IndexInfo {
-	this := IndexInfo{}
-	this.IndexName = indexName
+func NewCollectionInfo(collectionName string, isTrained bool, indexType string, trainingState string, storagePrecision string, dimension int32, metric string, nLists int32, bm25 NullableBM25Config) *CollectionInfo {
+	this := CollectionInfo{}
+	this.CollectionName = collectionName
 	this.IsTrained = isTrained
 	this.IndexType = indexType
 	this.TrainingState = trainingState
@@ -65,40 +65,40 @@ func NewIndexInfo(indexName string, isTrained bool, indexType string, trainingSt
 	return &this
 }
 
-// NewIndexInfoWithDefaults instantiates a new IndexInfo object
+// NewCollectionInfoWithDefaults instantiates a new CollectionInfo object
 // This constructor will only assign default values to properties that have it defined,
 // but it doesn't guarantee that properties required by API are set
-func NewIndexInfoWithDefaults() *IndexInfo {
-	this := IndexInfo{}
+func NewCollectionInfoWithDefaults() *CollectionInfo {
+	this := CollectionInfo{}
 	return &this
 }
 
-// GetIndexName returns the IndexName field value
-func (o *IndexInfo) GetIndexName() string {
+// GetCollectionName returns the CollectionName field value
+func (o *CollectionInfo) GetCollectionName() string {
 	if o == nil {
 		var ret string
 		return ret
 	}
 
-	return o.IndexName
+	return o.CollectionName
 }
 
-// GetIndexNameOk returns a tuple with the IndexName field value
+// GetCollectionNameOk returns a tuple with the CollectionName field value
 // and a boolean to check if the value has been set.
-func (o *IndexInfo) GetIndexNameOk() (*string, bool) {
+func (o *CollectionInfo) GetCollectionNameOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.IndexName, true
+	return &o.CollectionName, true
 }
 
-// SetIndexName sets field value
-func (o *IndexInfo) SetIndexName(v string) {
-	o.IndexName = v
+// SetCollectionName sets field value
+func (o *CollectionInfo) SetCollectionName(v string) {
+	o.CollectionName = v
 }
 
 // GetIsTrained returns the IsTrained field value
-func (o *IndexInfo) GetIsTrained() bool {
+func (o *CollectionInfo) GetIsTrained() bool {
 	if o == nil {
 		var ret bool
 		return ret
@@ -109,7 +109,7 @@ func (o *IndexInfo) GetIsTrained() bool {
 
 // GetIsTrainedOk returns a tuple with the IsTrained field value
 // and a boolean to check if the value has been set.
-func (o *IndexInfo) GetIsTrainedOk() (*bool, bool) {
+func (o *CollectionInfo) GetIsTrainedOk() (*bool, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -117,12 +117,12 @@ func (o *IndexInfo) GetIsTrainedOk() (*bool, bool) {
 }
 
 // SetIsTrained sets field value
-func (o *IndexInfo) SetIsTrained(v bool) {
+func (o *CollectionInfo) SetIsTrained(v bool) {
 	o.IsTrained = v
 }
 
 // GetIndexType returns the IndexType field value
-func (o *IndexInfo) GetIndexType() string {
+func (o *CollectionInfo) GetIndexType() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -133,7 +133,7 @@ func (o *IndexInfo) GetIndexType() string {
 
 // GetIndexTypeOk returns a tuple with the IndexType field value
 // and a boolean to check if the value has been set.
-func (o *IndexInfo) GetIndexTypeOk() (*string, bool) {
+func (o *CollectionInfo) GetIndexTypeOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -141,12 +141,12 @@ func (o *IndexInfo) GetIndexTypeOk() (*string, bool) {
 }
 
 // SetIndexType sets field value
-func (o *IndexInfo) SetIndexType(v string) {
+func (o *CollectionInfo) SetIndexType(v string) {
 	o.IndexType = v
 }
 
 // GetTrainingState returns the TrainingState field value
-func (o *IndexInfo) GetTrainingState() string {
+func (o *CollectionInfo) GetTrainingState() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -157,7 +157,7 @@ func (o *IndexInfo) GetTrainingState() string {
 
 // GetTrainingStateOk returns a tuple with the TrainingState field value
 // and a boolean to check if the value has been set.
-func (o *IndexInfo) GetTrainingStateOk() (*string, bool) {
+func (o *CollectionInfo) GetTrainingStateOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -165,12 +165,12 @@ func (o *IndexInfo) GetTrainingStateOk() (*string, bool) {
 }
 
 // SetTrainingState sets field value
-func (o *IndexInfo) SetTrainingState(v string) {
+func (o *CollectionInfo) SetTrainingState(v string) {
 	o.TrainingState = v
 }
 
 // GetEmbeddingModel returns the EmbeddingModel field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *IndexInfo) GetEmbeddingModel() string {
+func (o *CollectionInfo) GetEmbeddingModel() string {
 	if o == nil || IsNil(o.EmbeddingModel.Get()) {
 		var ret string
 		return ret
@@ -181,7 +181,7 @@ func (o *IndexInfo) GetEmbeddingModel() string {
 // GetEmbeddingModelOk returns a tuple with the EmbeddingModel field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *IndexInfo) GetEmbeddingModelOk() (*string, bool) {
+func (o *CollectionInfo) GetEmbeddingModelOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -189,7 +189,7 @@ func (o *IndexInfo) GetEmbeddingModelOk() (*string, bool) {
 }
 
 // HasEmbeddingModel returns a boolean if a field has been set.
-func (o *IndexInfo) HasEmbeddingModel() bool {
+func (o *CollectionInfo) HasEmbeddingModel() bool {
 	if o != nil && o.EmbeddingModel.IsSet() {
 		return true
 	}
@@ -198,21 +198,22 @@ func (o *IndexInfo) HasEmbeddingModel() bool {
 }
 
 // SetEmbeddingModel gets a reference to the given NullableString and assigns it to the EmbeddingModel field.
-func (o *IndexInfo) SetEmbeddingModel(v string) {
+func (o *CollectionInfo) SetEmbeddingModel(v string) {
 	o.EmbeddingModel.Set(&v)
 }
+
 // SetEmbeddingModelNil sets the value for EmbeddingModel to be an explicit nil
-func (o *IndexInfo) SetEmbeddingModelNil() {
+func (o *CollectionInfo) SetEmbeddingModelNil() {
 	o.EmbeddingModel.Set(nil)
 }
 
 // UnsetEmbeddingModel ensures that no value is present for EmbeddingModel, not even an explicit nil
-func (o *IndexInfo) UnsetEmbeddingModel() {
+func (o *CollectionInfo) UnsetEmbeddingModel() {
 	o.EmbeddingModel.Unset()
 }
 
 // GetStoragePrecision returns the StoragePrecision field value
-func (o *IndexInfo) GetStoragePrecision() string {
+func (o *CollectionInfo) GetStoragePrecision() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -223,7 +224,7 @@ func (o *IndexInfo) GetStoragePrecision() string {
 
 // GetStoragePrecisionOk returns a tuple with the StoragePrecision field value
 // and a boolean to check if the value has been set.
-func (o *IndexInfo) GetStoragePrecisionOk() (*string, bool) {
+func (o *CollectionInfo) GetStoragePrecisionOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -231,12 +232,12 @@ func (o *IndexInfo) GetStoragePrecisionOk() (*string, bool) {
 }
 
 // SetStoragePrecision sets field value
-func (o *IndexInfo) SetStoragePrecision(v string) {
+func (o *CollectionInfo) SetStoragePrecision(v string) {
 	o.StoragePrecision = v
 }
 
 // GetDimension returns the Dimension field value
-func (o *IndexInfo) GetDimension() int32 {
+func (o *CollectionInfo) GetDimension() int32 {
 	if o == nil {
 		var ret int32
 		return ret
@@ -247,7 +248,7 @@ func (o *IndexInfo) GetDimension() int32 {
 
 // GetDimensionOk returns a tuple with the Dimension field value
 // and a boolean to check if the value has been set.
-func (o *IndexInfo) GetDimensionOk() (*int32, bool) {
+func (o *CollectionInfo) GetDimensionOk() (*int32, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -255,12 +256,12 @@ func (o *IndexInfo) GetDimensionOk() (*int32, bool) {
 }
 
 // SetDimension sets field value
-func (o *IndexInfo) SetDimension(v int32) {
+func (o *CollectionInfo) SetDimension(v int32) {
 	o.Dimension = v
 }
 
 // GetMetric returns the Metric field value
-func (o *IndexInfo) GetMetric() string {
+func (o *CollectionInfo) GetMetric() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -271,7 +272,7 @@ func (o *IndexInfo) GetMetric() string {
 
 // GetMetricOk returns a tuple with the Metric field value
 // and a boolean to check if the value has been set.
-func (o *IndexInfo) GetMetricOk() (*string, bool) {
+func (o *CollectionInfo) GetMetricOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -279,12 +280,12 @@ func (o *IndexInfo) GetMetricOk() (*string, bool) {
 }
 
 // SetMetric sets field value
-func (o *IndexInfo) SetMetric(v string) {
+func (o *CollectionInfo) SetMetric(v string) {
 	o.Metric = v
 }
 
 // GetNLists returns the NLists field value
-func (o *IndexInfo) GetNLists() int32 {
+func (o *CollectionInfo) GetNLists() int32 {
 	if o == nil {
 		var ret int32
 		return ret
@@ -295,7 +296,7 @@ func (o *IndexInfo) GetNLists() int32 {
 
 // GetNListsOk returns a tuple with the NLists field value
 // and a boolean to check if the value has been set.
-func (o *IndexInfo) GetNListsOk() (*int32, bool) {
+func (o *CollectionInfo) GetNListsOk() (*int32, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -303,12 +304,12 @@ func (o *IndexInfo) GetNListsOk() (*int32, bool) {
 }
 
 // SetNLists sets field value
-func (o *IndexInfo) SetNLists(v int32) {
+func (o *CollectionInfo) SetNLists(v int32) {
 	o.NLists = v
 }
 
 // GetMetadataSchema returns the MetadataSchema field value if set, zero value otherwise.
-func (o *IndexInfo) GetMetadataSchema() map[string]MetadataFieldPolicy {
+func (o *CollectionInfo) GetMetadataSchema() map[string]MetadataFieldPolicy {
 	if o == nil || IsNil(o.MetadataSchema) {
 		var ret map[string]MetadataFieldPolicy
 		return ret
@@ -318,7 +319,7 @@ func (o *IndexInfo) GetMetadataSchema() map[string]MetadataFieldPolicy {
 
 // GetMetadataSchemaOk returns a tuple with the MetadataSchema field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *IndexInfo) GetMetadataSchemaOk() (map[string]MetadataFieldPolicy, bool) {
+func (o *CollectionInfo) GetMetadataSchemaOk() (map[string]MetadataFieldPolicy, bool) {
 	if o == nil || IsNil(o.MetadataSchema) {
 		return map[string]MetadataFieldPolicy{}, false
 	}
@@ -326,7 +327,7 @@ func (o *IndexInfo) GetMetadataSchemaOk() (map[string]MetadataFieldPolicy, bool)
 }
 
 // HasMetadataSchema returns a boolean if a field has been set.
-func (o *IndexInfo) HasMetadataSchema() bool {
+func (o *CollectionInfo) HasMetadataSchema() bool {
 	if o != nil && !IsNil(o.MetadataSchema) {
 		return true
 	}
@@ -335,13 +336,13 @@ func (o *IndexInfo) HasMetadataSchema() bool {
 }
 
 // SetMetadataSchema gets a reference to the given map[string]MetadataFieldPolicy and assigns it to the MetadataSchema field.
-func (o *IndexInfo) SetMetadataSchema(v map[string]MetadataFieldPolicy) {
+func (o *CollectionInfo) SetMetadataSchema(v map[string]MetadataFieldPolicy) {
 	o.MetadataSchema = v
 }
 
 // GetBm25 returns the Bm25 field value
 // If the value is explicit nil, the zero value for BM25Config will be returned
-func (o *IndexInfo) GetBm25() BM25Config {
+func (o *CollectionInfo) GetBm25() BM25Config {
 	if o == nil || o.Bm25.Get() == nil {
 		var ret BM25Config
 		return ret
@@ -353,7 +354,7 @@ func (o *IndexInfo) GetBm25() BM25Config {
 // GetBm25Ok returns a tuple with the Bm25 field value
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *IndexInfo) GetBm25Ok() (*BM25Config, bool) {
+func (o *CollectionInfo) GetBm25Ok() (*BM25Config, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -361,21 +362,21 @@ func (o *IndexInfo) GetBm25Ok() (*BM25Config, bool) {
 }
 
 // SetBm25 sets field value
-func (o *IndexInfo) SetBm25(v BM25Config) {
+func (o *CollectionInfo) SetBm25(v BM25Config) {
 	o.Bm25.Set(&v)
 }
 
-func (o IndexInfo) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+func (o CollectionInfo) MarshalJSON() ([]byte, error) {
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
 	return json.Marshal(toSerialize)
 }
 
-func (o IndexInfo) ToMap() (map[string]interface{}, error) {
+func (o CollectionInfo) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	toSerialize["index_name"] = o.IndexName
+	toSerialize["collection_name"] = o.CollectionName
 	toSerialize["is_trained"] = o.IsTrained
 	toSerialize["index_type"] = o.IndexType
 	toSerialize["training_state"] = o.TrainingState
@@ -393,12 +394,12 @@ func (o IndexInfo) ToMap() (map[string]interface{}, error) {
 	return toSerialize, nil
 }
 
-func (o *IndexInfo) UnmarshalJSON(data []byte) (err error) {
+func (o *CollectionInfo) UnmarshalJSON(data []byte) (err error) {
 	// This validates that all required properties are included in the JSON object
 	// by unmarshalling the object into a generic map with string keys and checking
 	// that every required field exists as a key in the generic map.
 	requiredProperties := []string{
-		"index_name",
+		"collection_name",
 		"is_trained",
 		"index_type",
 		"training_state",
@@ -414,64 +415,62 @@ func (o *IndexInfo) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
 	}
 
-	varIndexInfo := _IndexInfo{}
+	varCollectionInfo := _CollectionInfo{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
-	err = decoder.Decode(&varIndexInfo)
+
+	err = decoder.Decode(&varCollectionInfo)
 
 	if err != nil {
 		return err
 	}
 
-	*o = IndexInfo(varIndexInfo)
+	*o = CollectionInfo(varCollectionInfo)
 
 	return err
 }
 
-type NullableIndexInfo struct {
-	value *IndexInfo
+type NullableCollectionInfo struct {
+	value *CollectionInfo
 	isSet bool
 }
 
-func (v NullableIndexInfo) Get() *IndexInfo {
+func (v NullableCollectionInfo) Get() *CollectionInfo {
 	return v.value
 }
 
-func (v *NullableIndexInfo) Set(val *IndexInfo) {
+func (v *NullableCollectionInfo) Set(val *CollectionInfo) {
 	v.value = val
 	v.isSet = true
 }
 
-func (v NullableIndexInfo) IsSet() bool {
+func (v NullableCollectionInfo) IsSet() bool {
 	return v.isSet
 }
 
-func (v *NullableIndexInfo) Unset() {
+func (v *NullableCollectionInfo) Unset() {
 	v.value = nil
 	v.isSet = false
 }
 
-func NewNullableIndexInfo(val *IndexInfo) *NullableIndexInfo {
-	return &NullableIndexInfo{value: val, isSet: true}
+func NewNullableCollectionInfo(val *CollectionInfo) *NullableCollectionInfo {
+	return &NullableCollectionInfo{value: val, isSet: true}
 }
 
-func (v NullableIndexInfo) MarshalJSON() ([]byte, error) {
+func (v NullableCollectionInfo) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.value)
 }
 
-func (v *NullableIndexInfo) UnmarshalJSON(src []byte) error {
+func (v *NullableCollectionInfo) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

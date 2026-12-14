@@ -121,9 +121,9 @@ type ValidationError struct{ baseError }
 func (e *ValidationError) Retryable() bool { return false }
 
 // AuthenticationError is returned for HTTP 401 and 403. Check the API key,
-// the index key and permissions. Inspect Kind to tell the cases apart:
-// KindUnauthenticated (API key missing or rejected), KindWrongKey (the index
-// key doesn't decrypt the index), KindPermissionDenied or KindQuotaExceeded.
+// the encryption key and permissions. Inspect Kind to tell the cases apart:
+// KindUnauthenticated (API key missing or rejected), KindWrongKey (the encryption
+// key doesn't decrypt the collection), KindPermissionDenied or KindQuotaExceeded.
 type AuthenticationError struct{ baseError }
 
 // Retryable reports false: credentials do not fix themselves.
@@ -210,7 +210,7 @@ func translateHTTPError(resp *http.Response, err error) error {
 	if err == nil {
 		return nil
 	}
-	// The generated client checks parameters (an index name's length, say)
+	// The generated client checks parameters (a collection name's length, say)
 	// before sending; those failures never reach the network, so they are not
 	// retryable transport errors. Everything http.Client.Do returns is a
 	// *url.Error.

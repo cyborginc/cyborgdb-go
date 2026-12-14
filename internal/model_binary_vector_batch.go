@@ -11,8 +11,8 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
@@ -27,10 +27,10 @@ type BinaryVectorBatch struct {
 	VectorsB64 string `json:"vectors_b64"`
 	// The dimension of each vector.
 	Dimension int32 `json:"dimension"`
-	// Optional metadata for each vector.
+	// Optional metadata for each vector: one entry per id, null for an item without.
 	Metadata []*map[string]interface{} `json:"metadata,omitempty"`
-	// Optional contents for each vector. Text or associated content stored with the vector. Transported as a JSON string, so it must be valid UTF-8.
-	Contents []*string `json:"contents,omitempty"`
+	// Optional text for each vector, stored and returned with it: one entry per id, null for an item without. A binary batch always carries its vectors, so these are never embedded. Transported as JSON strings, so each must be valid UTF-8.
+	Document []*string `json:"document,omitempty"`
 }
 
 type _BinaryVectorBatch BinaryVectorBatch
@@ -160,41 +160,41 @@ func (o *BinaryVectorBatch) SetMetadata(v []*map[string]interface{}) {
 	o.Metadata = v
 }
 
-// GetContents returns the Contents field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *BinaryVectorBatch) GetContents() []*string {
+// GetDocument returns the Document field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *BinaryVectorBatch) GetDocument() []*string {
 	if o == nil {
 		var ret []*string
 		return ret
 	}
-	return o.Contents
+	return o.Document
 }
 
-// GetContentsOk returns a tuple with the Contents field value if set, nil otherwise
+// GetDocumentOk returns a tuple with the Document field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *BinaryVectorBatch) GetContentsOk() ([]*string, bool) {
-	if o == nil || IsNil(o.Contents) {
+func (o *BinaryVectorBatch) GetDocumentOk() ([]*string, bool) {
+	if o == nil || IsNil(o.Document) {
 		return nil, false
 	}
-	return o.Contents, true
+	return o.Document, true
 }
 
-// HasContents returns a boolean if a field has been set.
-func (o *BinaryVectorBatch) HasContents() bool {
-	if o != nil && !IsNil(o.Contents) {
+// HasDocument returns a boolean if a field has been set.
+func (o *BinaryVectorBatch) HasDocument() bool {
+	if o != nil && !IsNil(o.Document) {
 		return true
 	}
 
 	return false
 }
 
-// SetContents gets a reference to the given []*string and assigns it to the Contents field.
-func (o *BinaryVectorBatch) SetContents(v []*string) {
-	o.Contents = v
+// SetDocument gets a reference to the given []*string and assigns it to the Document field.
+func (o *BinaryVectorBatch) SetDocument(v []*string) {
+	o.Document = v
 }
 
 func (o BinaryVectorBatch) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -209,8 +209,8 @@ func (o BinaryVectorBatch) ToMap() (map[string]interface{}, error) {
 	if o.Metadata != nil {
 		toSerialize["metadata"] = o.Metadata
 	}
-	if o.Contents != nil {
-		toSerialize["contents"] = o.Contents
+	if o.Document != nil {
+		toSerialize["document"] = o.Document
 	}
 	return toSerialize, nil
 }
@@ -230,10 +230,10 @@ func (o *BinaryVectorBatch) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -242,7 +242,7 @@ func (o *BinaryVectorBatch) UnmarshalJSON(data []byte) (err error) {
 	varBinaryVectorBatch := _BinaryVectorBatch{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varBinaryVectorBatch)
 
 	if err != nil {
@@ -289,5 +289,3 @@ func (v *NullableBinaryVectorBatch) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

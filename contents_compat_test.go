@@ -7,16 +7,17 @@ import (
 	"testing"
 )
 
-// Code written against earlier releases sets contents through Contents. These
-// pin that every old call shape still compiles and reaches the wire as a
-// UTF-8 string, or null.
+// Code written against earlier releases sets an item's text through Contents.
+// These pin that every old call shape still compiles and reaches the wire as
+// the document, a UTF-8 string or null.
 
 // sentContents upserts item against a recording server and returns the item's
-// "contents" as sent, and whether the key was present at all.
+// "document" as sent, and whether the key was present at all. It fails if the
+// old "contents" key was sent.
 func sentContents(t *testing.T, item VectorItem) (any, bool) {
 	t.Helper()
 	srv, rec := recordServer(t, 200, `{"status":"success","message":"ok"}`)
-	index, _ := keyedIndex(t, srv.URL)
+	index, _ := keyedCollection(t, srv.URL)
 	if err := index.Upsert(context.Background(), VectorItems{item}); err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
@@ -24,7 +25,11 @@ func sentContents(t *testing.T, item VectorItem) (any, bool) {
 	if len(items) != 1 {
 		t.Fatalf("sent items = %v, want one", rec.Body["items"])
 	}
-	got, present := items[0].(map[string]any)["contents"]
+	sent := items[0].(map[string]any)
+	if old, ok := sent["contents"]; ok {
+		t.Fatalf("item sent contents %v; want only document", old)
+	}
+	got, present := sent["document"]
 	return got, present
 }
 
@@ -52,10 +57,10 @@ func TestContentsOldCallShapesReachTheWire(t *testing.T) {
 			c.set(&item)
 			got, present := sentContents(t, item)
 			if present != c.present {
-				t.Fatalf("contents present = %v, want %v (got %v)", present, c.present, got)
+				t.Fatalf("document present = %v, want %v (got %v)", present, c.present, got)
 			}
 			if got != c.want {
-				t.Errorf("sent contents = %#v, want %#v", got, c.want)
+				t.Errorf("sent document = %#v, want %#v", got, c.want)
 			}
 		})
 	}
@@ -107,7 +112,7 @@ func TestVectorItemJSONRoundTrip(t *testing.T) {
 // With both fields set, Bytes are sent, but an invalid String is still refused.
 func TestUpsertRejectsInvalidUTF8InEitherContentsField(t *testing.T) {
 	srv, _ := recordServer(t, 200, `{"status":"success","message":"ok"}`)
-	index, _ := keyedIndex(t, srv.URL)
+	index, _ := keyedCollection(t, srv.URL)
 	good, bad := []byte("ok"), string([]byte{0xff})
 	item := VectorItem{Id: "a", Vector: []float32{1, 0}}
 	item.SetContents(Contents{Bytes: &good, String: &bad})

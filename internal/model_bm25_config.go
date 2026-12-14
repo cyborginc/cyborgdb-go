@@ -11,18 +11,18 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
 // checks if the BM25Config type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &BM25Config{}
 
-// BM25Config BM25 scoring config an index reports back via `index_config()`.  Present only for indexes with at least one `full_text` field. `k1` and `b` are the tuning parameters supplied at create time (or their defaults); `analyzer_version` identifies the tokenizer/stemmer pipeline the corpus was indexed with.
+// BM25Config BM25 scoring config a collection reports back on describe.  Present only for collections with at least one `full_text` field. `k1` and `b` are the tuning parameters supplied at create time (or their defaults); `analyzer_version` identifies the tokenizer/stemmer pipeline the corpus was indexed with.
 type BM25Config struct {
-	K1 float32 `json:"k1"`
-	B float32 `json:"b"`
+	K1              float32        `json:"k1"`
+	B               float32        `json:"b"`
 	AnalyzerVersion NullableString `json:"analyzer_version,omitempty"`
 }
 
@@ -127,6 +127,7 @@ func (o *BM25Config) HasAnalyzerVersion() bool {
 func (o *BM25Config) SetAnalyzerVersion(v string) {
 	o.AnalyzerVersion.Set(&v)
 }
+
 // SetAnalyzerVersionNil sets the value for AnalyzerVersion to be an explicit nil
 func (o *BM25Config) SetAnalyzerVersionNil() {
 	o.AnalyzerVersion.Set(nil)
@@ -138,7 +139,7 @@ func (o *BM25Config) UnsetAnalyzerVersion() {
 }
 
 func (o BM25Config) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -169,10 +170,10 @@ func (o *BM25Config) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -181,7 +182,7 @@ func (o *BM25Config) UnmarshalJSON(data []byte) (err error) {
 	varBM25Config := _BM25Config{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varBM25Config)
 
 	if err != nil {
@@ -228,5 +229,3 @@ func (v *NullableBM25Config) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

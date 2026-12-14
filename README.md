@@ -22,8 +22,8 @@ This SDK talks to `cyborgdb-service`, which you self-host alongside your app. Th
 - **Encryption-in-use**: Search runs over ciphertext; only the candidates being scored are decrypted, transiently, in the service
 - **Encrypted ANN**: Disk-backed encrypted DiskIVF index ([benchmarks](https://www.cyborg.co/performance))
 - **Filters on encrypted metadata**: Combine vector similarity with equality and range predicates in a single request
-- **BYOK / HYOK**: Wrap per-index keys with AWS KMS or AWS Secrets Manager, or hold the key client-side — you control the key material
-- **Per-tenant key isolation**: Per-index, per-user keys with cryptographic RBAC; revoke a user and their keys are erased
+- **BYOK / HYOK**: Wrap per-collection keys with AWS KMS or AWS Secrets Manager, or hold the key client-side — you control the key material
+- **Per-tenant key isolation**: Per-collection, per-user keys with cryptographic RBAC; revoke a user and their keys are erased
 - **Idiomatic Go API**: Strong typing with `context` support for cancellation and timeouts
 
 ## Getting Started
@@ -67,20 +67,20 @@ func main() {
     }
     
     // Generate a 32-byte encryption key
-    indexKey, err := cyborgdb.GenerateKey()
+    encryptionKey, err := cyborgdb.GenerateKey()
     if err != nil {
         log.Fatal(err)
     }
     
-    // Create an encrypted index
+    // Create an encrypted collection
     dimension := int32(128)
-    createParams := &cyborgdb.CreateIndexParams{
-        IndexName: "my-index",
-        IndexKey:  indexKey,
-        Dimension: &dimension,
+    createParams := &cyborgdb.CreateCollectionParams{
+        CollectionName: "my-collection",
+        EncryptionKey:  encryptionKey,
+        Dimension:      &dimension,
     }
     
-    index, err := client.CreateIndex(context.Background(), createParams)
+    collection, err := client.CreateCollection(context.Background(), createParams)
     if err != nil {
         log.Fatal(err)
     }
@@ -105,19 +105,19 @@ func main() {
         },
     }
     
-    err = index.Upsert(context.Background(), items)
+    err = collection.Upsert(context.Background(), items)
     if err != nil {
         log.Fatal(err)
     }
     
-    // Query the encrypted index
+    // Query the encrypted collection
     queryVector := []float32{0.1, 0.2, 0.3} // ... 128 dimensions
     queryParams := cyborgdb.QueryParams{
         QueryVector: queryVector,
         TopK:        10,
         Include:     []string{"metadata"},
     }
-    response, err := index.Query(context.Background(), queryParams)
+    response, err := collection.Query(context.Background(), queryParams)
     if err != nil {
         log.Fatal(err)
     }
@@ -149,7 +149,7 @@ queryParams := cyborgdb.QueryParams{
     TopK:              5,
     Include:           []string{"metadata"},
 }
-batchResults, err := index.Query(context.Background(), queryParams)
+batchResults, err := collection.Query(context.Background(), queryParams)
 if err != nil {
     log.Fatal(err)
 }
@@ -179,37 +179,37 @@ queryParams := cyborgdb.QueryParams{
     Filters:     complexFilter,
     Include:     []string{"distance", "metadata"},
 }
-results, err := index.Query(context.Background(), queryParams)
+results, err := collection.Query(context.Background(), queryParams)
 ```
 
-#### Inspecting Indexes and the Service
+#### Inspecting Collections and the Service
 
 ```go
 ctx := context.Background()
 
-// An index's configuration and state in one call
-described, err := index.Describe(ctx)
+// A collection's configuration and state in one call
+described, err := collection.Describe(ctx)
 if err != nil {
     log.Fatal(err)
 }
-fmt.Println(described.IndexName, described.Dimension, described.Metric, described.TrainingState)
-if described.EmbeddingModel != nil { // nil when the index has no embedding model
+fmt.Println(described.CollectionName, described.Dimension, described.Metric, described.TrainingState)
+if described.EmbeddingModel != nil { // nil when the collection has no embedding model
     fmt.Println("embedding model:", *described.EmbeddingModel)
 }
 
-// How many vectors the index holds
-count, err := index.GetNumVectors(ctx)
+// How many vectors the collection holds
+count, err := collection.GetNumVectors(ctx)
 if err != nil {
     log.Fatal(err)
 }
 fmt.Println("vectors:", count)
 
-// Which indexes the service is training, and the vector count that triggers training
+// Which collections the service is training or has queued
 status, err := client.GetTrainingStatus(ctx)
 if err != nil {
     log.Fatal(err)
 }
-fmt.Println(status.TrainingIndexes, status.RetrainThreshold)
+fmt.Println(status.TrainingCollections, status.QueuedCollections, status.WorkerRunning)
 
 // Embedding models available for auto-embedding
 models, err := client.ListEmbeddingModels(ctx)
@@ -229,35 +229,26 @@ generates the data encryption key, wraps it under the named KMS slot, and
 persists the envelope — the SDK never sees or holds the key.
 
 ```go
-// Create a KMS-backed index — no IndexKey from the SDK side.
+// Create a KMS-backed collection — no EncryptionKey from the SDK side.
 // "vendor-kms-slot" must match an entry in the service's cyborgdb.yaml.
 kmsName := "vendor-kms-slot"
 dimension := int32(128)
 metric := "euclidean"
-index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-    IndexName: "kms-backed-index",
-    KmsName:   &kmsName,
-    Dimension: &dimension,
-    Metric:    &metric,
+collection, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+    CollectionName: "kms-backed-collection",
+    KmsName:        &kmsName,
+    Dimension:      &dimension,
+    Metric:         &metric,
 })
 
-// Reopening the index later doesn't require a key either; the service
-// resolves the data key from the index's stored KMS envelope.
-loaded, err := client.LoadIndex(ctx, "kms-backed-index", nil)
+// Reopening the collection later doesn't require a key either; the service
+// resolves the data key from the collection's stored KMS envelope.
+loaded, err := client.LoadCollection(ctx, "kms-backed-collection", nil)
 ```
 
-For `provider: none` registry entries, the SDK still supplies the KEK on
-every call — pass both `IndexKey` and `KmsName`:
-
-```go
-kmsName := "plain"   // registry slot with provider: none
-index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-    IndexName: "sdk-keyed-index",
-    IndexKey:  indexKey,
-    KmsName:   &kmsName,
-    Dimension: &dimension,
-})
-```
+Supply exactly one of `EncryptionKey` and `KmsName`: the service rejects a
+request carrying both with a 400. To hold the key yourself, pass
+`EncryptionKey` and leave `KmsName` unset.
 
 > **How slots are configured.** A `kms.registry` slot is added to the
 > service's `cyborgdb.yaml` by your **cyborgdb-service operator** — not
@@ -268,6 +259,38 @@ index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
 > cyborgdb-service repo for the full operator + customer walkthrough.
 > From the SDK side, you only need the slot name your operator
 > provisioned.
+
+### Names renamed in v0.19
+
+v0.19 renames indexes to collections, the index key to the encryption key, and
+an item's contents to its document. The old names still compile and behave as
+before, marked `// Deprecated:` so linters such as staticcheck flag them; they
+will be removed in a future release. Setting an old field together with its
+new one is a `*ValidationError` wrapping `ErrDocumentAndContents`.
+
+| Old name | New name |
+| --- | --- |
+| `CreateIndex`, `LoadIndex`, `ListIndexes` | `CreateCollection`, `LoadCollection`, `ListCollections` |
+| `CreateIndexParams{IndexName, IndexKey}` | `CreateCollectionParams{CollectionName, EncryptionKey}` |
+| `EncryptedIndex` | `Collection` |
+| `DeleteIndex()`, `GetIndexName()` | `DeleteCollection()`, `GetCollectionName()` |
+| `IndexDescription.IndexName` | `CollectionDescription.CollectionName` |
+| `TrainingStatus.TrainingIndexes` | `TrainingStatus.TrainingCollections` |
+| `VectorItem.Contents`, `SetContentsString` | `VectorItem.Document`, `SetDocument` |
+| `BinaryUpsertParams.Contents` | `BinaryUpsertParams.Documents` |
+| `QueryParams.QueryContents` | `QueryParams.QueryDocument` |
+| `Get` include `"contents"` | `"document"` |
+| `ErrContentsNotUTF8`, `ErrContentsLengthMismatch` | `ErrDocumentNotUTF8`, `ErrDocumentsLengthMismatch` |
+
+`Describe` fills `IndexName` next to `CollectionName`, and `GetTrainingStatus`
+fills `TrainingIndexes` next to `TrainingCollections`. Some changes have no
+alias:
+
+- `GetResponse` items carry `Document`; their `Contents` field is gone.
+- `ListIDsResponse` and `QueryMetadataResponse` no longer have `Count`; use
+  `len(resp.Ids)`.
+- `TrainingStatus.RetrainThreshold` is gone; `TrainingStatus` now also reports
+  `QueuedCollections`, `CurrentlyTraining` and `WorkerRunning`.
 
 ## Documentation
 

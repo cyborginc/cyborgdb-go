@@ -16,27 +16,27 @@ const (
 )
 
 var (
-	// ErrInvalidKeyLength is returned when an index key is not 32 bytes.
-	ErrInvalidKeyLength = fmt.Errorf("index key must be exactly 32 bytes")
+	// ErrInvalidKeyLength is returned when an encryption key is not 32 bytes.
+	ErrInvalidKeyLength = fmt.Errorf("encryption key must be exactly 32 bytes")
 	// ErrKeyGeneration is returned when key generation fails.
 	ErrKeyGeneration = fmt.Errorf("failed to generate key")
 	// ErrInvalidURL is returned when the base URL is invalid.
 	ErrInvalidURL = fmt.Errorf("invalid base URL")
-	// ErrMissingKeyOrKMS is returned when CreateIndex is called with neither
-	// IndexKey nor KmsName set.
-	ErrMissingKeyOrKMS = fmt.Errorf("create_index requires IndexKey, KmsName, or both")
-	// ErrNilParams is returned when CreateIndex is called with nil params.
+	// ErrMissingKeyOrKMS is returned when CreateCollection is called with
+	// neither EncryptionKey nor KmsName set.
+	ErrMissingKeyOrKMS = fmt.Errorf("create_collection requires EncryptionKey, KmsName, or both")
+	// ErrNilParams is returned when CreateCollection is called with nil params.
 	ErrNilParams = fmt.Errorf("params must not be nil")
 )
 
 // Client provides a high-level interface to the CyborgDB API (parallels the TypeScript SDK).
-// It wraps the internal client and exposes ergonomic methods for managing encrypted indexes
+// It wraps the internal client and exposes ergonomic methods for managing encrypted collections
 // and performing vector operations, handling auth and connection details.
 //
 // The Client supports:
-//   - Creating and loading encrypted indexes
-//   - Listing indexes
-//   - Upserting/querying/deleting vectors via EncryptedIndex
+//   - Creating and loading encrypted collections
+//   - Listing collections
+//   - Upserting/querying/deleting vectors via Collection
 //   - Health checks
 //
 // All operations maintain end-to-end encryption for vector data.
@@ -44,7 +44,7 @@ type Client struct {
 	internal *internal.Client // Embedded internal client
 }
 
-// GenerateKey returns a cryptographically secure 32-byte key for use with CyborgDB indexes.
+// GenerateKey returns a cryptographically secure 32-byte key for use with CyborgDB collections.
 //
 // The caller must persist this key securely; it cannot be recovered if lost.
 //
@@ -60,10 +60,10 @@ func GenerateKey() ([]byte, error) {
 	return key, nil
 }
 
-// keyBytesToHex validates an optional 32-byte index key and returns its hex
-// encoding. Returns (nil, nil) for an empty key — callers decide whether
-// that's acceptable for the specific operation (it is for KMS-backed
-// indexes; it isn't for legacy keyed indexes).
+// keyBytesToHex validates an optional 32-byte encryption key and returns its
+// hex encoding. Returns (nil, nil) for an empty key — callers decide whether
+// that's acceptable for the specific operation (it is for a KMS-backed
+// collection; it isn't for one created with a key).
 func keyBytesToHex(key []byte) (*string, error) {
 	if len(key) == 0 {
 		return nil, nil
@@ -135,35 +135,43 @@ func NewClient(baseURL, apiKey string, verifySSL ...bool) (*Client, error) {
 	return &Client{internal: internalClient}, nil
 }
 
-// ListIndexes returns the names of all encrypted indexes in your project.
+// ListCollections returns the names of all encrypted collections.
 //
 // Parameters:
 //   - ctx: Context for cancellation/timeouts
 //
 // Returns:
-//   - []string: Index names (empty slice if none)
+//   - []string: Collection names (empty slice if none)
 //   - error: Any error encountered
-func (c *Client) ListIndexes(ctx context.Context) ([]string, error) {
-	// Calls DefaultAPI directly rather than c.internal.ListIndexes: the
-	// internal wrapper discards *APIResponse, and the status code lives there.
-	resp, apiResp, err := c.internal.APIClient.DefaultAPI.ListIndexes(ctx).Execute()
+func (c *Client) ListCollections(ctx context.Context) ([]string, error) {
+	// Calls CollectionsAPI directly rather than c.internal.ListCollections:
+	// the internal wrapper discards *APIResponse, and the status code lives
+	// there.
+	resp, apiResp, err := c.internal.APIClient.CollectionsAPI.ListCollections(ctx).Execute()
 	if err != nil {
-		return nil, fmt.Errorf("failed to list indexes: %w", translateHTTPError(apiResp, err))
+		return nil, fmt.Errorf("failed to list collections: %w", translateHTTPError(apiResp, err))
 	}
-	return resp.Indexes, nil
+	return resp.Collections, nil
 }
 
-// CreateIndex creates a new encrypted DiskIVF vector index.
+// ListIndexes returns the names of all encrypted collections.
 //
-// At least one of params.IndexKey or params.KmsName must be supplied
+// Deprecated: Use ListCollections.
+func (c *Client) ListIndexes(ctx context.Context) ([]string, error) {
+	return c.ListCollections(ctx)
+}
+
+// CreateCollection creates a new encrypted collection (a DiskIVF index).
+//
+// At least one of params.EncryptionKey or params.KmsName must be supplied
 // (ErrMissingKeyOrKMS otherwise). The service accepts exactly one of them:
 //
-//   - IndexKey only — the SDK supplies the 32-byte wrapping key; the service
-//     records the index as provider="none" and performs no KMS round-trip. The
-//     same key must be re-supplied to LoadIndex.
-//   - KmsName only — the service generates the key and wraps it under the named
-//     kms.registry entry ("aws-kms" or "aws"); the SDK never sees the plaintext
-//     key, and LoadIndex needs no key.
+//   - EncryptionKey only — the SDK supplies the 32-byte key; the service
+//     records the collection as provider="none" and performs no KMS
+//     round-trip. The same key must be re-supplied to LoadCollection.
+//   - KmsName only — the service generates the key and wraps it under the
+//     named kms.registry entry ("aws-kms" or "aws"); the SDK never sees the
+//     plaintext key, and LoadCollection needs no key.
 //
 // Supplying both is forwarded as-is and rejected by the service with a 400, for
 // every provider: the named slot already determines the key source, so an
@@ -172,37 +180,37 @@ func (c *Client) ListIndexes(ctx context.Context) ([]string, error) {
 // "none" slot.
 //
 // Returns:
-//   - *EncryptedIndex: Handle for vector operations
+//   - *Collection: Handle for vector operations
 //   - error: Any error encountered (ErrNilParams if params is nil;
 //     ErrMissingKeyOrKMS if neither is set;
-//     ErrInvalidKeyLength if IndexKey is set but not 32 bytes)
+//     ErrInvalidKeyLength if EncryptionKey is set but not 32 bytes)
 //
 // Note: Store the encryption key securely; it cannot be recovered if lost.
 // Creating with an existing name will fail.
-func (c *Client) CreateIndex(
+func (c *Client) CreateCollection(
 	ctx context.Context,
-	params *CreateIndexParams,
-) (*EncryptedIndex, error) {
+	params *CreateCollectionParams,
+) (*Collection, error) {
 	if params == nil {
 		return nil, newValidationError(ErrNilParams)
 	}
-	if len(params.IndexKey) == 0 && params.KmsName == nil {
+	if len(params.EncryptionKey) == 0 && params.KmsName == nil {
 		return nil, newValidationError(ErrMissingKeyOrKMS)
 	}
 
-	keyHex, err := keyBytesToHex(params.IndexKey)
+	keyHex, err := keyBytesToHex(params.EncryptionKey)
 	if err != nil {
 		return nil, err
 	}
 
-	req := internal.CreateIndexRequest{
-		IndexName: params.IndexName,
+	name := params.CollectionName
+	req := internal.CreateCollectionRequest{
+		CollectionName: &name,
 	}
 
 	if keyHex != nil {
-		req.IndexKey = *internal.NewNullableString(keyHex)
+		req.EncryptionKey = *internal.NewNullableString(keyHex)
 	}
-
 	if params.KmsName != nil {
 		req.KmsName = *internal.NewNullableString(params.KmsName)
 	}
@@ -241,36 +249,50 @@ func (c *Client) CreateIndex(
 		req.Bm25B = *internal.NewNullableFloat32(&b)
 	}
 
-	_, apiResp, err := c.internal.APIClient.DefaultAPI.CreateIndex(ctx).
-		CreateIndexRequest(req).
+	_, apiResp, err := c.internal.APIClient.CollectionsAPI.CreateCollection(ctx).
+		CreateCollectionRequest(req).
 		Execute()
 	if err != nil {
-		return nil, fmt.Errorf("failed to create index: %w", translateHTTPError(apiResp, err))
+		return nil, fmt.Errorf("failed to create collection: %w", translateHTTPError(apiResp, err))
 	}
 
-	return &EncryptedIndex{
-		indexName: params.IndexName,
-		indexKey:  keyHex,
-		client:    c.internal,
+	return &Collection{
+		collectionName: params.CollectionName,
+		encryptionKey:  keyHex,
+		client:         c.internal,
 	}, nil
 }
 
-// LoadIndex loads an existing encrypted index by name.
+// CreateIndex creates a new encrypted collection from the former parameter
+// struct, whose IndexName and IndexKey are CollectionName and EncryptionKey.
 //
-// indexKey is required for legacy / "provider: none" indexes where the SDK
-// owns the KEK. For KMS-backed indexes the service resolves the DEK via the
-// stored KMSBlob, so indexKey may be nil (or zero-length).
+// Deprecated: Use CreateCollection.
+func (c *Client) CreateIndex(
+	ctx context.Context,
+	params *CreateIndexParams,
+) (*EncryptedIndex, error) {
+	if params == nil {
+		return nil, newValidationError(ErrNilParams)
+	}
+	return c.CreateCollection(ctx, params.collectionParams())
+}
+
+// LoadCollection loads an existing encrypted collection by name.
+//
+// encryptionKey is required for a collection created with one. For a
+// KMS-backed collection the service resolves the key itself, so
+// encryptionKey may be nil (or zero-length).
 //
 // Parameters:
 //   - ctx: Context for cancellation/timeouts
-//   - indexName: Existing index name
-//   - indexKey: 32-byte encryption key, or nil for KMS-backed indexes
+//   - collectionName: Existing collection name
+//   - encryptionKey: 32-byte encryption key, or nil for a KMS-backed collection
 //
 // Returns:
-//   - *EncryptedIndex: Handle for vector operations
+//   - *Collection: Handle for vector operations
 //   - error: Any error encountered
-func (c *Client) LoadIndex(ctx context.Context, indexName string, indexKey []byte) (*EncryptedIndex, error) {
-	keyHex, err := keyBytesToHex(indexKey)
+func (c *Client) LoadCollection(ctx context.Context, collectionName string, encryptionKey []byte) (*Collection, error) {
+	keyHex, err := keyBytesToHex(encryptionKey)
 	if err != nil {
 		return nil, err
 	}
@@ -280,16 +302,23 @@ func (c *Client) LoadIndex(ctx context.Context, indexName string, indexKey []byt
 		key = *internal.NewNullableString(keyHex)
 	}
 
-	indexInfo, err := describeIndex(ctx, c.internal, indexName, key)
+	info, err := describeCollection(ctx, c.internal, collectionName, key)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get index info: %w", err)
+		return nil, fmt.Errorf("failed to get collection info: %w", err)
 	}
 
-	return &EncryptedIndex{
-		indexName: indexInfo.IndexName,
-		indexKey:  keyHex,
-		client:    c.internal,
+	return &Collection{
+		collectionName: info.CollectionName,
+		encryptionKey:  keyHex,
+		client:         c.internal,
 	}, nil
+}
+
+// LoadIndex loads an existing encrypted collection by name.
+//
+// Deprecated: Use LoadCollection, which takes the same arguments.
+func (c *Client) LoadIndex(ctx context.Context, indexName string, indexKey []byte) (*EncryptedIndex, error) {
+	return c.LoadCollection(ctx, indexName, indexKey)
 }
 
 // GetHealth checks the health status of the CyborgDB service.
@@ -303,24 +332,24 @@ func (c *Client) LoadIndex(ctx context.Context, indexName string, indexKey []byt
 //   - map[string]string: Health status from the server
 //   - error: Any error encountered
 func (c *Client) GetHealth(ctx context.Context) (map[string]string, error) {
-	// Calls DefaultAPI directly rather than c.internal.GetHealth, for the same
-	// reason as ListIndexes.
-	health, apiResp, err := c.internal.APIClient.DefaultAPI.HealthCheck(ctx).Execute()
+	// Calls ServiceAPI directly rather than c.internal.GetHealth, for the
+	// same reason as ListCollections.
+	health, apiResp, err := c.internal.APIClient.ServiceAPI.HealthCheck(ctx).Execute()
 	if err != nil {
 		return nil, fmt.Errorf("health check failed: %w", translateHTTPError(apiResp, err))
 	}
 	return health, nil
 }
 
-// GetTrainingStatus reports which indexes the service is training or has
-// queued for training, and the vector count that triggers an index's first
-// automatic training. Mirrors the Python SDK's get_training_status.
+// GetTrainingStatus reports the service's training queue: which collections it
+// is training or has queued for training, and whether its worker is running.
+// Mirrors the Python SDK's get_training_status.
 //
 // Parameters:
 //   - ctx: Context for cancellation/timeouts
 //
 // Returns:
-//   - *TrainingStatus: The indexes in training and the retrain threshold
+//   - *TrainingStatus: The collections training and queued
 //   - error: Any error encountered
 func (c *Client) GetTrainingStatus(ctx context.Context) (*TrainingStatus, error) {
 	status, err := getTrainingStatus(ctx, c.internal)
@@ -341,7 +370,7 @@ func (c *Client) GetTrainingStatus(ctx context.Context) (*TrainingStatus, error)
 //   - []EmbeddingModel: The available models (empty slice if none)
 //   - error: Any error encountered
 func (c *Client) ListEmbeddingModels(ctx context.Context) ([]EmbeddingModel, error) {
-	resp, apiResp, err := c.internal.APIClient.DefaultAPI.ListEmbeddingModels(ctx).Execute()
+	resp, apiResp, err := c.internal.APIClient.ServiceAPI.ListEmbeddingModels(ctx).Execute()
 	if err != nil {
 		return nil, fmt.Errorf("failed to list embedding models: %w", translateHTTPError(apiResp, err))
 	}

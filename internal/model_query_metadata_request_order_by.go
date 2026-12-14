@@ -15,11 +15,10 @@ import (
 	"fmt"
 )
 
-
 // QueryMetadataRequestOrderBy Metadata field to sort matches by, applied after filtering. Accepts a field name, or a single-field MongoDB-style dict such as {'views': -1} (1 ascending, -1 descending) which overrides `ascending`. Unordered when omitted. Items missing the field, or holding a non-scalar, sort last. Not supported with `text`.
 type QueryMetadataRequestOrderBy struct {
 	MapmapOfStringint32 *map[string]int32
-	String *string
+	String              *string
 }
 
 // Unmarshal JSON data into any of the pointers in the struct
@@ -31,7 +30,7 @@ func (dst *QueryMetadataRequestOrderBy) UnmarshalJSON(data []byte) error {
 	}
 
 	// try to unmarshal JSON data into MapmapOfStringint32
-	err = json.Unmarshal(data, &dst.MapmapOfStringint32);
+	err = json.Unmarshal(data, &dst.MapmapOfStringint32)
 	if err == nil {
 		jsonMapmapOfStringint32, _ := json.Marshal(dst.MapmapOfStringint32)
 		if string(jsonMapmapOfStringint32) == "{}" { // empty struct
@@ -44,7 +43,7 @@ func (dst *QueryMetadataRequestOrderBy) UnmarshalJSON(data []byte) error {
 	}
 
 	// try to unmarshal JSON data into String
-	err = json.Unmarshal(data, &dst.String);
+	err = json.Unmarshal(data, &dst.String)
 	if err == nil {
 		jsonString, _ := json.Marshal(dst.String)
 		if string(jsonString) == "{}" { // empty struct
@@ -71,7 +70,6 @@ func (src QueryMetadataRequestOrderBy) MarshalJSON() ([]byte, error) {
 
 	return nil, nil // no data in anyOf schemas
 }
-
 
 type NullableQueryMetadataRequestOrderBy struct {
 	value *QueryMetadataRequestOrderBy
@@ -108,5 +106,3 @@ func (v *NullableQueryMetadataRequestOrderBy) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

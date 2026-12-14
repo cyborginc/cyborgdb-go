@@ -11,8 +11,8 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
@@ -25,8 +25,6 @@ type QueryMetadataResponse struct {
 	Results []MetadataResult `json:"results,omitempty"`
 	// Matching item IDs, parallel to `results`. Retained for backward compatibility with callers that only read IDs.
 	Ids []string `json:"ids"`
-	// Number of items returned.
-	Count int32 `json:"count"`
 }
 
 type _QueryMetadataResponse QueryMetadataResponse
@@ -35,10 +33,9 @@ type _QueryMetadataResponse QueryMetadataResponse
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewQueryMetadataResponse(ids []string, count int32) *QueryMetadataResponse {
+func NewQueryMetadataResponse(ids []string) *QueryMetadataResponse {
 	this := QueryMetadataResponse{}
 	this.Ids = ids
-	this.Count = count
 	return &this
 }
 
@@ -106,32 +103,8 @@ func (o *QueryMetadataResponse) SetIds(v []string) {
 	o.Ids = v
 }
 
-// GetCount returns the Count field value
-func (o *QueryMetadataResponse) GetCount() int32 {
-	if o == nil {
-		var ret int32
-		return ret
-	}
-
-	return o.Count
-}
-
-// GetCountOk returns a tuple with the Count field value
-// and a boolean to check if the value has been set.
-func (o *QueryMetadataResponse) GetCountOk() (*int32, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return &o.Count, true
-}
-
-// SetCount sets field value
-func (o *QueryMetadataResponse) SetCount(v int32) {
-	o.Count = v
-}
-
 func (o QueryMetadataResponse) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -144,7 +117,6 @@ func (o QueryMetadataResponse) ToMap() (map[string]interface{}, error) {
 		toSerialize["results"] = o.Results
 	}
 	toSerialize["ids"] = o.Ids
-	toSerialize["count"] = o.Count
 	return toSerialize, nil
 }
 
@@ -154,7 +126,6 @@ func (o *QueryMetadataResponse) UnmarshalJSON(data []byte) (err error) {
 	// that every required field exists as a key in the generic map.
 	requiredProperties := []string{
 		"ids",
-		"count",
 	}
 
 	allProperties := make(map[string]interface{})
@@ -162,10 +133,10 @@ func (o *QueryMetadataResponse) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -174,7 +145,7 @@ func (o *QueryMetadataResponse) UnmarshalJSON(data []byte) (err error) {
 	varQueryMetadataResponse := _QueryMetadataResponse{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varQueryMetadataResponse)
 
 	if err != nil {
@@ -221,5 +192,3 @@ func (v *NullableQueryMetadataResponse) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

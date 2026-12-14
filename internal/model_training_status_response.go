@@ -11,30 +11,24 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
 // checks if the TrainingStatusResponse type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &TrainingStatusResponse{}
 
-// TrainingStatusResponse Response model for retrieving the training status of indexes.
+// TrainingStatusResponse Response model for retrieving the training status of collections.
 type TrainingStatusResponse struct {
-	// List of index names currently being trained or queued.
-	TrainingIndexes []string `json:"training_indexes"`
-	// Vector-count floor before the first training (was the retrain multiplier; field name kept stable for SDK compatibility).
-	RetrainThreshold int32 `json:"retrain_threshold"`
-	// Name of the index currently being trained.
-	CurrentlyTraining NullableString `json:"currently_training,omitempty"`
-	// List of indexes queued for training.
-	QueuedIndexes []*string `json:"queued_indexes,omitempty"`
+	// Collections being trained or queued for training.
+	TrainingCollections []string `json:"training_collections"`
+	// Name of the collection currently being trained, or `\"\"` when nothing is training.
+	CurrentlyTraining string `json:"currently_training"`
+	// Collections queued for training.
+	QueuedCollections []string `json:"queued_collections"`
 	// Whether the training worker thread is running.
-	WorkerRunning *bool `json:"worker_running,omitempty"`
-	// Deprecated - kept for backward compatibility with SDK.
-	WorkerPid *int32 `json:"worker_pid,omitempty"`
-	// Deprecated - kept for backward compatibility with SDK.
-	GlobalTraining map[string]interface{} `json:"global_training,omitempty"`
+	WorkerRunning bool `json:"worker_running"`
 }
 
 type _TrainingStatusResponse TrainingStatusResponse
@@ -43,14 +37,12 @@ type _TrainingStatusResponse TrainingStatusResponse
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewTrainingStatusResponse(trainingIndexes []string, retrainThreshold int32) *TrainingStatusResponse {
+func NewTrainingStatusResponse(trainingCollections []string, currentlyTraining string, queuedCollections []string, workerRunning bool) *TrainingStatusResponse {
 	this := TrainingStatusResponse{}
-	this.TrainingIndexes = trainingIndexes
-	this.RetrainThreshold = retrainThreshold
-	var workerRunning bool = false
-	this.WorkerRunning = &workerRunning
-	var workerPid int32 = 0
-	this.WorkerPid = &workerPid
+	this.TrainingCollections = trainingCollections
+	this.CurrentlyTraining = currentlyTraining
+	this.QueuedCollections = queuedCollections
+	this.WorkerRunning = workerRunning
 	return &this
 }
 
@@ -59,233 +51,107 @@ func NewTrainingStatusResponse(trainingIndexes []string, retrainThreshold int32)
 // but it doesn't guarantee that properties required by API are set
 func NewTrainingStatusResponseWithDefaults() *TrainingStatusResponse {
 	this := TrainingStatusResponse{}
-	var workerRunning bool = false
-	this.WorkerRunning = &workerRunning
-	var workerPid int32 = 0
-	this.WorkerPid = &workerPid
 	return &this
 }
 
-// GetTrainingIndexes returns the TrainingIndexes field value
-func (o *TrainingStatusResponse) GetTrainingIndexes() []string {
+// GetTrainingCollections returns the TrainingCollections field value
+func (o *TrainingStatusResponse) GetTrainingCollections() []string {
 	if o == nil {
 		var ret []string
 		return ret
 	}
 
-	return o.TrainingIndexes
+	return o.TrainingCollections
 }
 
-// GetTrainingIndexesOk returns a tuple with the TrainingIndexes field value
+// GetTrainingCollectionsOk returns a tuple with the TrainingCollections field value
 // and a boolean to check if the value has been set.
-func (o *TrainingStatusResponse) GetTrainingIndexesOk() ([]string, bool) {
+func (o *TrainingStatusResponse) GetTrainingCollectionsOk() ([]string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return o.TrainingIndexes, true
+	return o.TrainingCollections, true
 }
 
-// SetTrainingIndexes sets field value
-func (o *TrainingStatusResponse) SetTrainingIndexes(v []string) {
-	o.TrainingIndexes = v
+// SetTrainingCollections sets field value
+func (o *TrainingStatusResponse) SetTrainingCollections(v []string) {
+	o.TrainingCollections = v
 }
 
-// GetRetrainThreshold returns the RetrainThreshold field value
-func (o *TrainingStatusResponse) GetRetrainThreshold() int32 {
-	if o == nil {
-		var ret int32
-		return ret
-	}
-
-	return o.RetrainThreshold
-}
-
-// GetRetrainThresholdOk returns a tuple with the RetrainThreshold field value
-// and a boolean to check if the value has been set.
-func (o *TrainingStatusResponse) GetRetrainThresholdOk() (*int32, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return &o.RetrainThreshold, true
-}
-
-// SetRetrainThreshold sets field value
-func (o *TrainingStatusResponse) SetRetrainThreshold(v int32) {
-	o.RetrainThreshold = v
-}
-
-// GetCurrentlyTraining returns the CurrentlyTraining field value if set, zero value otherwise (both if not set or set to explicit null).
+// GetCurrentlyTraining returns the CurrentlyTraining field value
 func (o *TrainingStatusResponse) GetCurrentlyTraining() string {
-	if o == nil || IsNil(o.CurrentlyTraining.Get()) {
+	if o == nil {
 		var ret string
 		return ret
 	}
-	return *o.CurrentlyTraining.Get()
+
+	return o.CurrentlyTraining
 }
 
-// GetCurrentlyTrainingOk returns a tuple with the CurrentlyTraining field value if set, nil otherwise
+// GetCurrentlyTrainingOk returns a tuple with the CurrentlyTraining field value
 // and a boolean to check if the value has been set.
-// NOTE: If the value is an explicit nil, `nil, true` will be returned
 func (o *TrainingStatusResponse) GetCurrentlyTrainingOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return o.CurrentlyTraining.Get(), o.CurrentlyTraining.IsSet()
+	return &o.CurrentlyTraining, true
 }
 
-// HasCurrentlyTraining returns a boolean if a field has been set.
-func (o *TrainingStatusResponse) HasCurrentlyTraining() bool {
-	if o != nil && o.CurrentlyTraining.IsSet() {
-		return true
-	}
-
-	return false
-}
-
-// SetCurrentlyTraining gets a reference to the given NullableString and assigns it to the CurrentlyTraining field.
+// SetCurrentlyTraining sets field value
 func (o *TrainingStatusResponse) SetCurrentlyTraining(v string) {
-	o.CurrentlyTraining.Set(&v)
-}
-// SetCurrentlyTrainingNil sets the value for CurrentlyTraining to be an explicit nil
-func (o *TrainingStatusResponse) SetCurrentlyTrainingNil() {
-	o.CurrentlyTraining.Set(nil)
+	o.CurrentlyTraining = v
 }
 
-// UnsetCurrentlyTraining ensures that no value is present for CurrentlyTraining, not even an explicit nil
-func (o *TrainingStatusResponse) UnsetCurrentlyTraining() {
-	o.CurrentlyTraining.Unset()
-}
-
-// GetQueuedIndexes returns the QueuedIndexes field value if set, zero value otherwise.
-func (o *TrainingStatusResponse) GetQueuedIndexes() []*string {
-	if o == nil || IsNil(o.QueuedIndexes) {
-		var ret []*string
+// GetQueuedCollections returns the QueuedCollections field value
+func (o *TrainingStatusResponse) GetQueuedCollections() []string {
+	if o == nil {
+		var ret []string
 		return ret
 	}
-	return o.QueuedIndexes
+
+	return o.QueuedCollections
 }
 
-// GetQueuedIndexesOk returns a tuple with the QueuedIndexes field value if set, nil otherwise
+// GetQueuedCollectionsOk returns a tuple with the QueuedCollections field value
 // and a boolean to check if the value has been set.
-func (o *TrainingStatusResponse) GetQueuedIndexesOk() ([]*string, bool) {
-	if o == nil || IsNil(o.QueuedIndexes) {
+func (o *TrainingStatusResponse) GetQueuedCollectionsOk() ([]string, bool) {
+	if o == nil {
 		return nil, false
 	}
-	return o.QueuedIndexes, true
+	return o.QueuedCollections, true
 }
 
-// HasQueuedIndexes returns a boolean if a field has been set.
-func (o *TrainingStatusResponse) HasQueuedIndexes() bool {
-	if o != nil && !IsNil(o.QueuedIndexes) {
-		return true
-	}
-
-	return false
+// SetQueuedCollections sets field value
+func (o *TrainingStatusResponse) SetQueuedCollections(v []string) {
+	o.QueuedCollections = v
 }
 
-// SetQueuedIndexes gets a reference to the given []*string and assigns it to the QueuedIndexes field.
-func (o *TrainingStatusResponse) SetQueuedIndexes(v []*string) {
-	o.QueuedIndexes = v
-}
-
-// GetWorkerRunning returns the WorkerRunning field value if set, zero value otherwise.
+// GetWorkerRunning returns the WorkerRunning field value
 func (o *TrainingStatusResponse) GetWorkerRunning() bool {
-	if o == nil || IsNil(o.WorkerRunning) {
+	if o == nil {
 		var ret bool
 		return ret
 	}
-	return *o.WorkerRunning
+
+	return o.WorkerRunning
 }
 
-// GetWorkerRunningOk returns a tuple with the WorkerRunning field value if set, nil otherwise
+// GetWorkerRunningOk returns a tuple with the WorkerRunning field value
 // and a boolean to check if the value has been set.
 func (o *TrainingStatusResponse) GetWorkerRunningOk() (*bool, bool) {
-	if o == nil || IsNil(o.WorkerRunning) {
+	if o == nil {
 		return nil, false
 	}
-	return o.WorkerRunning, true
+	return &o.WorkerRunning, true
 }
 
-// HasWorkerRunning returns a boolean if a field has been set.
-func (o *TrainingStatusResponse) HasWorkerRunning() bool {
-	if o != nil && !IsNil(o.WorkerRunning) {
-		return true
-	}
-
-	return false
-}
-
-// SetWorkerRunning gets a reference to the given bool and assigns it to the WorkerRunning field.
+// SetWorkerRunning sets field value
 func (o *TrainingStatusResponse) SetWorkerRunning(v bool) {
-	o.WorkerRunning = &v
-}
-
-// GetWorkerPid returns the WorkerPid field value if set, zero value otherwise.
-func (o *TrainingStatusResponse) GetWorkerPid() int32 {
-	if o == nil || IsNil(o.WorkerPid) {
-		var ret int32
-		return ret
-	}
-	return *o.WorkerPid
-}
-
-// GetWorkerPidOk returns a tuple with the WorkerPid field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *TrainingStatusResponse) GetWorkerPidOk() (*int32, bool) {
-	if o == nil || IsNil(o.WorkerPid) {
-		return nil, false
-	}
-	return o.WorkerPid, true
-}
-
-// HasWorkerPid returns a boolean if a field has been set.
-func (o *TrainingStatusResponse) HasWorkerPid() bool {
-	if o != nil && !IsNil(o.WorkerPid) {
-		return true
-	}
-
-	return false
-}
-
-// SetWorkerPid gets a reference to the given int32 and assigns it to the WorkerPid field.
-func (o *TrainingStatusResponse) SetWorkerPid(v int32) {
-	o.WorkerPid = &v
-}
-
-// GetGlobalTraining returns the GlobalTraining field value if set, zero value otherwise.
-func (o *TrainingStatusResponse) GetGlobalTraining() map[string]interface{} {
-	if o == nil || IsNil(o.GlobalTraining) {
-		var ret map[string]interface{}
-		return ret
-	}
-	return o.GlobalTraining
-}
-
-// GetGlobalTrainingOk returns a tuple with the GlobalTraining field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *TrainingStatusResponse) GetGlobalTrainingOk() (map[string]interface{}, bool) {
-	if o == nil || IsNil(o.GlobalTraining) {
-		return map[string]interface{}{}, false
-	}
-	return o.GlobalTraining, true
-}
-
-// HasGlobalTraining returns a boolean if a field has been set.
-func (o *TrainingStatusResponse) HasGlobalTraining() bool {
-	if o != nil && !IsNil(o.GlobalTraining) {
-		return true
-	}
-
-	return false
-}
-
-// SetGlobalTraining gets a reference to the given map[string]interface{} and assigns it to the GlobalTraining field.
-func (o *TrainingStatusResponse) SetGlobalTraining(v map[string]interface{}) {
-	o.GlobalTraining = v
+	o.WorkerRunning = v
 }
 
 func (o TrainingStatusResponse) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -294,23 +160,10 @@ func (o TrainingStatusResponse) MarshalJSON() ([]byte, error) {
 
 func (o TrainingStatusResponse) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	toSerialize["training_indexes"] = o.TrainingIndexes
-	toSerialize["retrain_threshold"] = o.RetrainThreshold
-	if o.CurrentlyTraining.IsSet() {
-		toSerialize["currently_training"] = o.CurrentlyTraining.Get()
-	}
-	if !IsNil(o.QueuedIndexes) {
-		toSerialize["queued_indexes"] = o.QueuedIndexes
-	}
-	if !IsNil(o.WorkerRunning) {
-		toSerialize["worker_running"] = o.WorkerRunning
-	}
-	if !IsNil(o.WorkerPid) {
-		toSerialize["worker_pid"] = o.WorkerPid
-	}
-	if !IsNil(o.GlobalTraining) {
-		toSerialize["global_training"] = o.GlobalTraining
-	}
+	toSerialize["training_collections"] = o.TrainingCollections
+	toSerialize["currently_training"] = o.CurrentlyTraining
+	toSerialize["queued_collections"] = o.QueuedCollections
+	toSerialize["worker_running"] = o.WorkerRunning
 	return toSerialize, nil
 }
 
@@ -319,8 +172,10 @@ func (o *TrainingStatusResponse) UnmarshalJSON(data []byte) (err error) {
 	// by unmarshalling the object into a generic map with string keys and checking
 	// that every required field exists as a key in the generic map.
 	requiredProperties := []string{
-		"training_indexes",
-		"retrain_threshold",
+		"training_collections",
+		"currently_training",
+		"queued_collections",
+		"worker_running",
 	}
 
 	allProperties := make(map[string]interface{})
@@ -328,10 +183,10 @@ func (o *TrainingStatusResponse) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -340,7 +195,7 @@ func (o *TrainingStatusResponse) UnmarshalJSON(data []byte) (err error) {
 	varTrainingStatusResponse := _TrainingStatusResponse{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varTrainingStatusResponse)
 
 	if err != nil {
@@ -387,5 +242,3 @@ func (v *NullableTrainingStatusResponse) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

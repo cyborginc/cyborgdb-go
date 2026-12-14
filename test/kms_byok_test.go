@@ -1,15 +1,15 @@
 // KMS BYOK integration tests for the CyborgDB Go SDK.
 //
 // The service supports two wire encodings for index encryption keys, and
-// kms_name + index_key are strictly mutually exclusive on the create
+// kms_name + encryption_key are strictly mutually exclusive on the create
 // request (the server returns 400 regardless of which slot kms_name
 // resolves to):
 //
-//  1. SDK-supplied KEK — IndexKey alone, no KmsName. Service records
+//  1. SDK-supplied KEK — EncryptionKey alone, no KmsName. Service records
 //     the envelope as provider="none" and the SDK re-supplies the same
 //     key on every subsequent request. No KMS registry slot is
 //     referenced on the wire.
-//  2. KMS-managed KEK — KmsName alone, no IndexKey. Service generates a
+//  2. KMS-managed KEK — KmsName alone, no EncryptionKey. Service generates a
 //     random KEK and wraps it via the named registry slot's provider.
 //
 // KMS-managed variants are gated on the registry-slot envs because they
@@ -59,7 +59,7 @@ type kmsBYOKConfig struct {
 	// gated on CYBORGDB_API_KEY at the suite level.
 	envVar      string
 	label       string // sub-test label
-	needsSDKKey bool   // SDK-supplied variant — IndexKey alone, no KmsName
+	needsSDKKey bool   // SDK-supplied variant — EncryptionKey alone, no KmsName
 }
 
 // kmsBYOKConfigs enumerates every supported KMS posture. Add new providers
@@ -67,7 +67,7 @@ type kmsBYOKConfig struct {
 var kmsBYOKConfigs = []kmsBYOKConfig{
 	{envVar: "CYBORGDB_KMS_NAME_REAL", label: "aws-kms", needsSDKKey: false},
 	{envVar: "CYBORGDB_KMS_NAME_SM", label: "aws", needsSDKKey: false},
-	// SDK-supplied KEK: IndexKey alone, no KmsName, no registry slot.
+	// SDK-supplied KEK: EncryptionKey alone, no KmsName, no registry slot.
 	// Gated on CYBORGDB_API_KEY only (the suite-level gate).
 	{envVar: "", label: "sdk-supplied", needsSDKKey: true},
 }
@@ -117,23 +117,23 @@ func runKMSRoundTrip(t *testing.T, cfg kmsBYOKConfig, kmsName string) {
 	}
 
 	// --- create ---
-	// Send exactly one of IndexKey / KmsName. Supplying both is rejected
+	// Send exactly one of EncryptionKey / KmsName. Supplying both is rejected
 	// by the service with a 400 for every provider — see
 	// TestKMSRejectsBothFields below for the contract enforcement.
 	dim := int32(kmsDimension)
 	metric := kmsEuclideanMetric
-	params := &cyborgdb.CreateIndexParams{
-		IndexName: indexName,
-		Dimension: &dim,
-		Metric:    &metric,
+	params := &cyborgdb.CreateCollectionParams{
+		CollectionName: indexName,
+		Dimension:      &dim,
+		Metric:         &metric,
 	}
 	if cfg.needsSDKKey {
-		params.IndexKey = indexKey
+		params.EncryptionKey = indexKey
 	} else {
 		params.KmsName = &kmsName
 	}
 
-	index, err := client.CreateIndex(ctx, params)
+	index, err := client.CreateCollection(ctx, params)
 	if err != nil {
 		t.Fatalf("CreateIndex (kms=%s): %v", kmsName, err)
 	}
@@ -143,18 +143,18 @@ func runKMSRoundTrip(t *testing.T, cfg kmsBYOKConfig, kmsName string) {
 		// short-circuit cleanup before the request hits the server.
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), kmsCleanupTimeout)
 		defer cancel()
-		_ = index.DeleteIndex(cleanupCtx)
+		_ = index.DeleteCollection(cleanupCtx)
 	})
-	if index.GetIndexName() != indexName {
-		t.Errorf("GetIndexName: got %q, want %q", index.GetIndexName(), indexName)
+	if index.GetCollectionName() != indexName {
+		t.Errorf("GetIndexName: got %q, want %q", index.GetCollectionName(), indexName)
 	}
 
 	// --- load (keyless for KMS-managed, keyed for SDK-supplied) ---
-	var loaded *cyborgdb.EncryptedIndex
+	var loaded *cyborgdb.Collection
 	if cfg.needsSDKKey {
-		loaded, err = client.LoadIndex(ctx, indexName, indexKey)
+		loaded, err = client.LoadCollection(ctx, indexName, indexKey)
 	} else {
-		loaded, err = client.LoadIndex(ctx, indexName, nil)
+		loaded, err = client.LoadCollection(ctx, indexName, nil)
 	}
 	if err != nil {
 		t.Fatalf("LoadIndex (kms=%s, needsSDKKey=%v): %v", kmsName, cfg.needsSDKKey, err)
@@ -244,7 +244,7 @@ func TestKMSBYOK(t *testing.T) {
 }
 
 // TestKMSRejectsBothFields checks the server-side mutex contract:
-// supplying IndexKey alongside KmsName is contradictory and the service
+// supplying EncryptionKey alongside KmsName is contradictory and the service
 // rejects it with a 400 for *every* provider, including the
 // SDK-supplied path. The SDK forwards both fields untouched, so the
 // rejection is the server's call, not the client's.
@@ -278,26 +278,26 @@ func TestKMSRejectsBothFields(t *testing.T) {
 	dim := int32(kmsDimension)
 	metric := kmsEuclideanMetric
 
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: indexName,
-		IndexKey:  indexKey,
-		KmsName:   &kmsName,
-		Dimension: &dim,
-		Metric:    &metric,
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: indexName,
+		EncryptionKey:  indexKey,
+		KmsName:        &kmsName,
+		Dimension:      &dim,
+		Metric:         &metric,
 	})
 	if err == nil {
 		// Unexpected success — clean up so we don't leak the index.
 		cleanupCtx, ccancel := context.WithTimeout(context.Background(), kmsCleanupTimeout)
 		defer ccancel()
-		_ = index.DeleteIndex(cleanupCtx)
-		t.Fatalf("CreateIndex with real-provider kms=%s and IndexKey: expected a rejection, got none", kmsName)
+		_ = index.DeleteCollection(cleanupCtx)
+		t.Fatalf("CreateIndex with real-provider kms=%s and EncryptionKey: expected a rejection, got none", kmsName)
 	}
 }
 
 // TestKMSStrictMutexFiresBeforeSlotLookup pins down the ordering of the
-// server's two checks: the IndexKey + KmsName mutex check fires BEFORE
+// server's two checks: the EncryptionKey + KmsName mutex check fires BEFORE
 // the registry slot lookup, so an unknown slot combined with an
-// IndexKey returns the *mutex* 400 (not an "unknown slot" 400). A
+// EncryptionKey returns the *mutex* 400 (not an "unknown slot" 400). A
 // future server refactor that quietly swaps the ordering would let the
 // combination through for an as-yet-unknown slot — this test guards
 // against that drift.
@@ -319,17 +319,17 @@ func TestKMSStrictMutexFiresBeforeSlotLookup(t *testing.T) {
 	}
 
 	payload, err := json.Marshal(map[string]interface{}{
-		"index_name": fmt.Sprintf("test_kms_mutex_%d", time.Now().UnixNano()),
-		"index_key":  hex.EncodeToString(indexKey),
-		"kms_name":   "definitely-not-a-registered-slot",
-		"dimension":  kmsDimension,
+		"collection_name": fmt.Sprintf("test_kms_mutex_%d", time.Now().UnixNano()),
+		"encryption_key":  hex.EncodeToString(indexKey),
+		"kms_name":        "definitely-not-a-registered-slot",
+		"dimension":       kmsDimension,
 	})
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		testBaseURL()+"/v1/indexes/create",
+		testBaseURL()+"/v1/collections/create",
 		bytes.NewReader(payload))
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
@@ -359,9 +359,9 @@ func TestKMSStrictMutexFiresBeforeSlotLookup(t *testing.T) {
 	// Match the mutex error semantically rather than by exact wording (which
 	// the service has reworded before): it must name both fields, and must
 	// not be an unknown-slot error (which would echo the bogus slot name).
-	isMutex := strings.Contains(parsed.Detail, "index_key") && strings.Contains(parsed.Detail, "kms_name")
+	isMutex := strings.Contains(parsed.Detail, "encryption_key") && strings.Contains(parsed.Detail, "kms_name")
 	mentionsSlot := strings.Contains(parsed.Detail, "definitely-not-a-registered-slot")
 	if !isMutex || mentionsSlot {
-		t.Errorf("expected the index_key/kms_name mutex error, got: %q", parsed.Detail)
+		t.Errorf("expected the encryption_key/kms_name mutex error, got: %q", parsed.Detail)
 	}
 }

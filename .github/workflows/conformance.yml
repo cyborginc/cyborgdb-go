@@ -100,7 +100,7 @@ jobs:
           export-env: false
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_TOKEN }}
-          CYBORGDB_API_KEY: "op://CyborgDB/CyborgDB Dev/CYBORGDB_API_KEY"
+          CYBORGDB_LICENSE_KEY: "op://CyborgDB/CyborgDB Dev/CYBORGDB_API_KEY"
           CONFORMANCE_LOG_KEY: "op://CyborgDB/CyborgDB Dev/CONFORMANCE_LOG_KEY"
           BYOK_AWS_ACCESS_KEY_ID: "op://CyborgDB/CyborgDB Dev/BYOK_AWS_ACCESS_KEY_ID"
           BYOK_AWS_SECRET_ACCESS_KEY: "op://CyborgDB/CyborgDB Dev/BYOK_AWS_SECRET_ACCESS_KEY"
@@ -145,7 +145,8 @@ jobs:
           PIP_INDEX_URL: ${{ steps.ca-url.outputs.pip-index-url }}
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install "cyborgdb-service[embeddings,kms-aws]" --pre
+          # The version the client was generated from.
+          pip install "cyborgdb-service[embeddings,kms-aws]==$(tr -d '[:space:]' < .cyborgdb-service-version)"
 
       # The runner starts and stops the service itself (--service); the service inherits
       # this step's env, so the KMS registry and BYOK credentials reach it.
@@ -159,7 +160,7 @@ jobs:
         env:
           ADAPTER: >-
             env -u CONFORMANCE_LOG_KEY -u GH_TOKEN -u CYBORGDB_TESTS_SERVICE_API_KEY
-            -u CYBORGDB_API_KEY -u AWS_ACCESS_KEY_ID
+            -u CYBORGDB_LICENSE_KEY -u AWS_ACCESS_KEY_ID
             -u AWS_SECRET_ACCESS_KEY -u CYBORGDB_BYOK_ROLE_ARN -u CYBORGDB_BYOK_EXTERNAL_ID
             -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL
             -u ACTIONS_RUNTIME_TOKEN
@@ -175,8 +176,8 @@ jobs:
           OUT_DIR: ${{ runner.temp }}/conformance-out
           GH_TOKEN: ${{ secrets.CYBORGDB_TESTS_TOKEN }}
           CONFORMANCE_LOG_KEY: ${{ steps.run-secrets.outputs.CONFORMANCE_LOG_KEY }}
-          CYBORGDB_API_KEY: ${{ steps.run-secrets.outputs.CYBORGDB_API_KEY }}
-          CYBORGDB_TESTS_SERVICE_API_KEY: ${{ steps.run-secrets.outputs.CYBORGDB_API_KEY }}
+          CYBORGDB_LICENSE_KEY: ${{ steps.run-secrets.outputs.CYBORGDB_LICENSE_KEY }}
+          CYBORGDB_TESTS_SERVICE_API_KEY: ${{ steps.run-secrets.outputs.CYBORGDB_LICENSE_KEY }}
           CYBORGDB_KMS_NAME_REAL: aws-kms-self-test
           CYBORGDB_KMS_NAME_SM: aws-secrets-self-test
           CYBORGDB_CONFIG_FILE: ${{ runner.temp }}/cyborgdb.yaml

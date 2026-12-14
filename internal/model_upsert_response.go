@@ -11,8 +11,8 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
@@ -25,7 +25,7 @@ type UpsertResponse struct {
 	Status *string `json:"status,omitempty"`
 	// Descriptive success message.
 	Message string `json:"message"`
-	// Present and true when this upsert queued the index for training.
+	// Present and true when this upsert queued the collection for training.
 	TrainingTriggered *bool `json:"training_triggered,omitempty"`
 	// Why training was queued. Present only alongside training_triggered.
 	TrainingMessage *string `json:"training_message,omitempty"`
@@ -210,7 +210,7 @@ func (o *UpsertResponse) SetWarning(v string) {
 }
 
 func (o UpsertResponse) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -248,10 +248,10 @@ func (o *UpsertResponse) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -260,7 +260,7 @@ func (o *UpsertResponse) UnmarshalJSON(data []byte) (err error) {
 	varUpsertResponse := _UpsertResponse{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varUpsertResponse)
 
 	if err != nil {
@@ -307,5 +307,3 @@ func (v *NullableUpsertResponse) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

@@ -20,8 +20,8 @@ var _ MappedNullable = &MetadataFieldPolicy{}
 // MetadataFieldPolicy Per-field metadata indexing policy (one entry of `metadata_schema`).  Metadata itself stays schemaless — this is indexing policy, not validation.  Fields omitted from `metadata_schema` inherit the index-everything default.
 type MetadataFieldPolicy struct {
 	Filterable *bool `json:"filterable,omitempty"`
-	Pattern *bool `json:"pattern,omitempty"`
-	FullText *bool `json:"full_text,omitempty"`
+	Pattern    *bool `json:"pattern,omitempty"`
+	FullText   *bool `json:"full_text,omitempty"`
 }
 
 // NewMetadataFieldPolicy instantiates a new MetadataFieldPolicy object
@@ -150,7 +150,7 @@ func (o *MetadataFieldPolicy) SetFullText(v bool) {
 }
 
 func (o MetadataFieldPolicy) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -206,5 +206,3 @@ func (v *NullableMetadataFieldPolicy) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

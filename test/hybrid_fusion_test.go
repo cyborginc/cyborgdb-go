@@ -44,7 +44,7 @@ const hybridText = "apple date"
 
 // hybridIndex creates the fusion fixture: two full-text fields and one
 // filterable field.
-func hybridIndex(t *testing.T) *cyborgdb.EncryptedIndex {
+func hybridIndex(t *testing.T) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	dim := int32(hybridDim)
@@ -52,11 +52,11 @@ func hybridIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: generateUniqueName("hybrid_fusion_"),
-		IndexKey:  generateRandomKey(),
-		Dimension: &dim,
-		Metric:    &metric,
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName("hybrid_fusion_"),
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      &dim,
+		Metric:         &metric,
 		// filterable spelled out: the full_text-only shorthand is not accepted
 		// by every SDK yet (cyborgdb-core#2393).
 		MetadataSchema: map[string]cyborgdb.MetadataFieldPolicy{
@@ -71,7 +71,7 @@ func hybridIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	items := make(cyborgdb.VectorItems, len(hybridDocs))
@@ -95,7 +95,7 @@ func hybridIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 
 // hybridQuery runs the fusion query, applying opts on top of the defaults
 // (the fixture vector, hybridText, topK 4).
-func hybridQuery(t *testing.T, index *cyborgdb.EncryptedIndex, opts func(*cyborgdb.QueryParams)) []internal.QueryResultItem {
+func hybridQuery(t *testing.T, index *cyborgdb.Collection, opts func(*cyborgdb.QueryParams)) []internal.QueryResultItem {
 	t.Helper()
 	resp, err := hybridQueryRaw(index, opts)
 	if err != nil {
@@ -105,7 +105,7 @@ func hybridQuery(t *testing.T, index *cyborgdb.EncryptedIndex, opts func(*cyborg
 }
 
 // hybridQueryRaw is hybridQuery without the fatal, for the rejection case.
-func hybridQueryRaw(index *cyborgdb.EncryptedIndex, opts func(*cyborgdb.QueryParams)) (*cyborgdb.QueryResponse, error) {
+func hybridQueryRaw(index *cyborgdb.Collection, opts func(*cyborgdb.QueryParams)) (*cyborgdb.QueryResponse, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	text := hybridText
@@ -121,7 +121,7 @@ func hybridQueryRaw(index *cyborgdb.EncryptedIndex, opts func(*cyborgdb.QueryPar
 }
 
 // hybridIDs is the fused ranking as ids.
-func hybridIDs(t *testing.T, index *cyborgdb.EncryptedIndex, opts func(*cyborgdb.QueryParams)) []string {
+func hybridIDs(t *testing.T, index *cyborgdb.Collection, opts func(*cyborgdb.QueryParams)) []string {
 	t.Helper()
 	items := hybridQuery(t, index, opts)
 	out := make([]string, len(items))
@@ -132,7 +132,7 @@ func hybridIDs(t *testing.T, index *cyborgdb.EncryptedIndex, opts func(*cyborgdb
 }
 
 // hybridScores maps id to fused score.
-func hybridScores(t *testing.T, index *cyborgdb.EncryptedIndex, opts func(*cyborgdb.QueryParams)) map[string]float32 {
+func hybridScores(t *testing.T, index *cyborgdb.Collection, opts func(*cyborgdb.QueryParams)) map[string]float32 {
 	t.Helper()
 	out := map[string]float32{}
 	for _, item := range hybridQuery(t, index, opts) {
@@ -142,14 +142,14 @@ func hybridScores(t *testing.T, index *cyborgdb.EncryptedIndex, opts func(*cybor
 }
 
 // textOnlyIDs is the pure BM25 leg.
-func textOnlyIDs(t *testing.T, index *cyborgdb.EncryptedIndex) []string {
+func textOnlyIDs(t *testing.T, index *cyborgdb.Collection) []string {
 	t.Helper()
 	text := hybridText
 	return metaIDs(queryMetaRows(t, index, cyborgdb.QueryMetadataParams{Text: &text, TopK: 4}))
 }
 
 // vectorOnlyIDs is the pure vector leg.
-func vectorOnlyIDs(t *testing.T, index *cyborgdb.EncryptedIndex) []string {
+func vectorOnlyIDs(t *testing.T, index *cyborgdb.Collection) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

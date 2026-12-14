@@ -77,7 +77,7 @@ func errFromResponse(t *testing.T, code int, body string) error {
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	_, err = client.ListIndexes(context.Background())
+	_, err = client.ListCollections(context.Background())
 	if err == nil {
 		t.Fatalf("HTTP %d: expected an error, got nil", code)
 	}
@@ -145,7 +145,7 @@ func TestTransportError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	_, err = client.ListIndexes(context.Background())
+	_, err = client.ListCollections(context.Background())
 	if err == nil {
 		t.Fatal("expected a transport error, got nil")
 	}
@@ -390,7 +390,7 @@ func TestClientSideKinds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	_, err = client.ListIndexes(context.Background())
+	_, err = client.ListCollections(context.Background())
 	var transport *TransportError
 	if !errors.As(err, &transport) {
 		t.Fatalf("got %T, want *TransportError", err)
@@ -440,7 +440,7 @@ func TestDecodeFailureOn2xxIsNotAPIError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	_, err = client.ListIndexes(context.Background())
+	_, err = client.ListCollections(context.Background())
 	if err == nil {
 		t.Fatal("expected a decode error, got nil")
 	}

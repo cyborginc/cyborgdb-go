@@ -12,8 +12,6 @@ package internal
 
 import (
 	"encoding/json"
-	"bytes"
-	"fmt"
 )
 
 // checks if the QueryMetadataRequest type satisfies the MappedNullable interface at compile time
@@ -21,7 +19,7 @@ var _ MappedNullable = &QueryMetadataRequest{}
 
 // QueryMetadataRequest Request model for a metadata query (no query vector), optionally with a BM25 full-text leg.
 type QueryMetadataRequest struct {
-	// Query text for a BM25 full-text leg. Requires an index with at least one full_text field. Omitted/empty leaves the query text-free.
+	// Query text for a BM25 full-text leg. Requires a collection with at least one full_text field. Omitted/empty leaves the query text-free.
 	Text NullableString `json:"text,omitempty"`
 	// full_text fields the text leg searches; omitted means all of them. Naming a non-full_text field raises.
 	TextFields []string `json:"text_fields,omitempty"`
@@ -29,28 +27,25 @@ type QueryMetadataRequest struct {
 	TextFieldWeights []float32 `json:"text_field_weights,omitempty"`
 	// Require every query term to match (AND) instead of any (OR, the default).
 	RequireAllTerms NullableBool `json:"require_all_terms,omitempty"`
-	// ID name
-	IndexName string `json:"index_name" validate:"regexp=^[A-Za-z0-9._-]+$"`
-	// 32-byte encryption key as hex string.  Required for SDK-supplied indexes; must be omitted for KMS-backed indexes (the service resolves the KEK via the index's KMSBlob).
-	IndexKey NullableString `json:"index_key,omitempty"`
-	// Arbitrary JSON object stored alongside the vector. Schemaless — the index's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.
+	// Name of the collection. Required (or its deprecated alias `index_name`).
+	CollectionName *string `json:"collection_name,omitempty" validate:"regexp=^[A-Za-z0-9._-]+$"`
+	// 32-byte encryption key as hex string.  Required for collections created with an encryption key; must be omitted for KMS-backed collections (the service resolves the KEK via the collection's KMS envelope).
+	EncryptionKey NullableString `json:"encryption_key,omitempty"`
+	// Metadata filters as a JSON object; empty matches everything. Same operators as `/query` EXCEPT `$type`, and with one important difference: this endpoint resolves the filter entirely from the metadata index, with no post-filter fallback, so the collection's `metadata_schema` is enforced. `$regex` / `$contains` require a `pattern` field, and a field declared `filterable: false` cannot be filtered on at all — both raise 400. Use `/query` with a vector for those. Nested dot-paths (`loc.city`) are supported.
 	Filters map[string]interface{} `json:"filters,omitempty"`
 	// Cap on the number of ids returned; omit for all matches. Applied after `order_by`, so it yields the first N of the sorted result.
-	TopK NullableInt32 `json:"top_k,omitempty"`
+	TopK    NullableInt32                       `json:"top_k,omitempty"`
 	OrderBy NullableQueryMetadataRequestOrderBy `json:"order_by,omitempty"`
 	// Sort direction when `order_by` is a field name. Ignored when `order_by` is a dict (the dict's sign wins).
 	Ascending *bool `json:"ascending,omitempty"`
 }
 
-type _QueryMetadataRequest QueryMetadataRequest
-
 // NewQueryMetadataRequest instantiates a new QueryMetadataRequest object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewQueryMetadataRequest(indexName string) *QueryMetadataRequest {
+func NewQueryMetadataRequest() *QueryMetadataRequest {
 	this := QueryMetadataRequest{}
-	this.IndexName = indexName
 	var ascending bool = true
 	this.Ascending = &ascending
 	return &this
@@ -98,6 +93,7 @@ func (o *QueryMetadataRequest) HasText() bool {
 func (o *QueryMetadataRequest) SetText(v string) {
 	o.Text.Set(&v)
 }
+
 // SetTextNil sets the value for Text to be an explicit nil
 func (o *QueryMetadataRequest) SetTextNil() {
 	o.Text.Set(nil)
@@ -206,6 +202,7 @@ func (o *QueryMetadataRequest) HasRequireAllTerms() bool {
 func (o *QueryMetadataRequest) SetRequireAllTerms(v bool) {
 	o.RequireAllTerms.Set(&v)
 }
+
 // SetRequireAllTermsNil sets the value for RequireAllTerms to be an explicit nil
 func (o *QueryMetadataRequest) SetRequireAllTermsNil() {
 	o.RequireAllTerms.Set(nil)
@@ -216,70 +213,79 @@ func (o *QueryMetadataRequest) UnsetRequireAllTerms() {
 	o.RequireAllTerms.Unset()
 }
 
-// GetIndexName returns the IndexName field value
-func (o *QueryMetadataRequest) GetIndexName() string {
-	if o == nil {
+// GetCollectionName returns the CollectionName field value if set, zero value otherwise.
+func (o *QueryMetadataRequest) GetCollectionName() string {
+	if o == nil || IsNil(o.CollectionName) {
 		var ret string
 		return ret
 	}
-
-	return o.IndexName
+	return *o.CollectionName
 }
 
-// GetIndexNameOk returns a tuple with the IndexName field value
+// GetCollectionNameOk returns a tuple with the CollectionName field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *QueryMetadataRequest) GetIndexNameOk() (*string, bool) {
-	if o == nil {
+func (o *QueryMetadataRequest) GetCollectionNameOk() (*string, bool) {
+	if o == nil || IsNil(o.CollectionName) {
 		return nil, false
 	}
-	return &o.IndexName, true
+	return o.CollectionName, true
 }
 
-// SetIndexName sets field value
-func (o *QueryMetadataRequest) SetIndexName(v string) {
-	o.IndexName = v
-}
-
-// GetIndexKey returns the IndexKey field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *QueryMetadataRequest) GetIndexKey() string {
-	if o == nil || IsNil(o.IndexKey.Get()) {
-		var ret string
-		return ret
-	}
-	return *o.IndexKey.Get()
-}
-
-// GetIndexKeyOk returns a tuple with the IndexKey field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-// NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *QueryMetadataRequest) GetIndexKeyOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return o.IndexKey.Get(), o.IndexKey.IsSet()
-}
-
-// HasIndexKey returns a boolean if a field has been set.
-func (o *QueryMetadataRequest) HasIndexKey() bool {
-	if o != nil && o.IndexKey.IsSet() {
+// HasCollectionName returns a boolean if a field has been set.
+func (o *QueryMetadataRequest) HasCollectionName() bool {
+	if o != nil && !IsNil(o.CollectionName) {
 		return true
 	}
 
 	return false
 }
 
-// SetIndexKey gets a reference to the given NullableString and assigns it to the IndexKey field.
-func (o *QueryMetadataRequest) SetIndexKey(v string) {
-	o.IndexKey.Set(&v)
-}
-// SetIndexKeyNil sets the value for IndexKey to be an explicit nil
-func (o *QueryMetadataRequest) SetIndexKeyNil() {
-	o.IndexKey.Set(nil)
+// SetCollectionName gets a reference to the given string and assigns it to the CollectionName field.
+func (o *QueryMetadataRequest) SetCollectionName(v string) {
+	o.CollectionName = &v
 }
 
-// UnsetIndexKey ensures that no value is present for IndexKey, not even an explicit nil
-func (o *QueryMetadataRequest) UnsetIndexKey() {
-	o.IndexKey.Unset()
+// GetEncryptionKey returns the EncryptionKey field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *QueryMetadataRequest) GetEncryptionKey() string {
+	if o == nil || IsNil(o.EncryptionKey.Get()) {
+		var ret string
+		return ret
+	}
+	return *o.EncryptionKey.Get()
+}
+
+// GetEncryptionKeyOk returns a tuple with the EncryptionKey field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *QueryMetadataRequest) GetEncryptionKeyOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.EncryptionKey.Get(), o.EncryptionKey.IsSet()
+}
+
+// HasEncryptionKey returns a boolean if a field has been set.
+func (o *QueryMetadataRequest) HasEncryptionKey() bool {
+	if o != nil && o.EncryptionKey.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetEncryptionKey gets a reference to the given NullableString and assigns it to the EncryptionKey field.
+func (o *QueryMetadataRequest) SetEncryptionKey(v string) {
+	o.EncryptionKey.Set(&v)
+}
+
+// SetEncryptionKeyNil sets the value for EncryptionKey to be an explicit nil
+func (o *QueryMetadataRequest) SetEncryptionKeyNil() {
+	o.EncryptionKey.Set(nil)
+}
+
+// UnsetEncryptionKey ensures that no value is present for EncryptionKey, not even an explicit nil
+func (o *QueryMetadataRequest) UnsetEncryptionKey() {
+	o.EncryptionKey.Unset()
 }
 
 // GetFilters returns the Filters field value if set, zero value otherwise (both if not set or set to explicit null).
@@ -347,6 +353,7 @@ func (o *QueryMetadataRequest) HasTopK() bool {
 func (o *QueryMetadataRequest) SetTopK(v int32) {
 	o.TopK.Set(&v)
 }
+
 // SetTopKNil sets the value for TopK to be an explicit nil
 func (o *QueryMetadataRequest) SetTopKNil() {
 	o.TopK.Set(nil)
@@ -389,6 +396,7 @@ func (o *QueryMetadataRequest) HasOrderBy() bool {
 func (o *QueryMetadataRequest) SetOrderBy(v QueryMetadataRequestOrderBy) {
 	o.OrderBy.Set(&v)
 }
+
 // SetOrderByNil sets the value for OrderBy to be an explicit nil
 func (o *QueryMetadataRequest) SetOrderByNil() {
 	o.OrderBy.Set(nil)
@@ -432,7 +440,7 @@ func (o *QueryMetadataRequest) SetAscending(v bool) {
 }
 
 func (o QueryMetadataRequest) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -453,9 +461,11 @@ func (o QueryMetadataRequest) ToMap() (map[string]interface{}, error) {
 	if o.RequireAllTerms.IsSet() {
 		toSerialize["require_all_terms"] = o.RequireAllTerms.Get()
 	}
-	toSerialize["index_name"] = o.IndexName
-	if o.IndexKey.IsSet() {
-		toSerialize["index_key"] = o.IndexKey.Get()
+	if !IsNil(o.CollectionName) {
+		toSerialize["collection_name"] = o.CollectionName
+	}
+	if o.EncryptionKey.IsSet() {
+		toSerialize["encryption_key"] = o.EncryptionKey.Get()
 	}
 	if o.Filters != nil {
 		toSerialize["filters"] = o.Filters
@@ -470,43 +480,6 @@ func (o QueryMetadataRequest) ToMap() (map[string]interface{}, error) {
 		toSerialize["ascending"] = o.Ascending
 	}
 	return toSerialize, nil
-}
-
-func (o *QueryMetadataRequest) UnmarshalJSON(data []byte) (err error) {
-	// This validates that all required properties are included in the JSON object
-	// by unmarshalling the object into a generic map with string keys and checking
-	// that every required field exists as a key in the generic map.
-	requiredProperties := []string{
-		"index_name",
-	}
-
-	allProperties := make(map[string]interface{})
-
-	err = json.Unmarshal(data, &allProperties)
-
-	if err != nil {
-		return err;
-	}
-
-	for _, requiredProperty := range(requiredProperties) {
-		if _, exists := allProperties[requiredProperty]; !exists {
-			return fmt.Errorf("no value given for required property %v", requiredProperty)
-		}
-	}
-
-	varQueryMetadataRequest := _QueryMetadataRequest{}
-
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	
-	err = decoder.Decode(&varQueryMetadataRequest)
-
-	if err != nil {
-		return err
-	}
-
-	*o = QueryMetadataRequest(varQueryMetadataRequest)
-
-	return err
 }
 
 type NullableQueryMetadataRequest struct {
@@ -544,5 +517,3 @@ func (v *NullableQueryMetadataRequest) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

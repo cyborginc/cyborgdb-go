@@ -12,20 +12,18 @@ package internal
 
 import (
 	"encoding/json"
-	"bytes"
-	"fmt"
 )
 
 // checks if the TrainRequest type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &TrainRequest{}
 
-// TrainRequest Request model for training an index.
+// TrainRequest Request model for training a collection.
 type TrainRequest struct {
-	// ID name
-	IndexName string `json:"index_name" validate:"regexp=^[A-Za-z0-9._-]+$"`
-	// 32-byte encryption key as hex string.  Required for SDK-supplied indexes; must be omitted for KMS-backed indexes (the service resolves the KEK via the index's KMSBlob).
-	IndexKey NullableString `json:"index_key,omitempty"`
-	// Number of lists/clusters for the index. Default is auto.
+	// Name of the collection. Required (or its deprecated alias `index_name`).
+	CollectionName *string `json:"collection_name,omitempty" validate:"regexp=^[A-Za-z0-9._-]+$"`
+	// 32-byte encryption key as hex string.  Required for collections created with an encryption key; must be omitted for KMS-backed collections (the service resolves the KEK via the collection's KMS envelope).
+	EncryptionKey NullableString `json:"encryption_key,omitempty"`
+	// Number of lists/clusters for the collection's index. Default is auto.
 	NLists NullableInt32 `json:"n_lists,omitempty"`
 	// Size of each batch for training. Default is 2048.
 	BatchSize NullableInt32 `json:"batch_size,omitempty"`
@@ -37,15 +35,12 @@ type TrainRequest struct {
 	MaxMemory NullableInt32 `json:"max_memory,omitempty"`
 }
 
-type _TrainRequest TrainRequest
-
 // NewTrainRequest instantiates a new TrainRequest object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewTrainRequest(indexName string) *TrainRequest {
+func NewTrainRequest() *TrainRequest {
 	this := TrainRequest{}
-	this.IndexName = indexName
 	return &this
 }
 
@@ -57,70 +52,79 @@ func NewTrainRequestWithDefaults() *TrainRequest {
 	return &this
 }
 
-// GetIndexName returns the IndexName field value
-func (o *TrainRequest) GetIndexName() string {
-	if o == nil {
+// GetCollectionName returns the CollectionName field value if set, zero value otherwise.
+func (o *TrainRequest) GetCollectionName() string {
+	if o == nil || IsNil(o.CollectionName) {
 		var ret string
 		return ret
 	}
-
-	return o.IndexName
+	return *o.CollectionName
 }
 
-// GetIndexNameOk returns a tuple with the IndexName field value
+// GetCollectionNameOk returns a tuple with the CollectionName field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *TrainRequest) GetIndexNameOk() (*string, bool) {
-	if o == nil {
+func (o *TrainRequest) GetCollectionNameOk() (*string, bool) {
+	if o == nil || IsNil(o.CollectionName) {
 		return nil, false
 	}
-	return &o.IndexName, true
+	return o.CollectionName, true
 }
 
-// SetIndexName sets field value
-func (o *TrainRequest) SetIndexName(v string) {
-	o.IndexName = v
-}
-
-// GetIndexKey returns the IndexKey field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *TrainRequest) GetIndexKey() string {
-	if o == nil || IsNil(o.IndexKey.Get()) {
-		var ret string
-		return ret
-	}
-	return *o.IndexKey.Get()
-}
-
-// GetIndexKeyOk returns a tuple with the IndexKey field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-// NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *TrainRequest) GetIndexKeyOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return o.IndexKey.Get(), o.IndexKey.IsSet()
-}
-
-// HasIndexKey returns a boolean if a field has been set.
-func (o *TrainRequest) HasIndexKey() bool {
-	if o != nil && o.IndexKey.IsSet() {
+// HasCollectionName returns a boolean if a field has been set.
+func (o *TrainRequest) HasCollectionName() bool {
+	if o != nil && !IsNil(o.CollectionName) {
 		return true
 	}
 
 	return false
 }
 
-// SetIndexKey gets a reference to the given NullableString and assigns it to the IndexKey field.
-func (o *TrainRequest) SetIndexKey(v string) {
-	o.IndexKey.Set(&v)
-}
-// SetIndexKeyNil sets the value for IndexKey to be an explicit nil
-func (o *TrainRequest) SetIndexKeyNil() {
-	o.IndexKey.Set(nil)
+// SetCollectionName gets a reference to the given string and assigns it to the CollectionName field.
+func (o *TrainRequest) SetCollectionName(v string) {
+	o.CollectionName = &v
 }
 
-// UnsetIndexKey ensures that no value is present for IndexKey, not even an explicit nil
-func (o *TrainRequest) UnsetIndexKey() {
-	o.IndexKey.Unset()
+// GetEncryptionKey returns the EncryptionKey field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *TrainRequest) GetEncryptionKey() string {
+	if o == nil || IsNil(o.EncryptionKey.Get()) {
+		var ret string
+		return ret
+	}
+	return *o.EncryptionKey.Get()
+}
+
+// GetEncryptionKeyOk returns a tuple with the EncryptionKey field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *TrainRequest) GetEncryptionKeyOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.EncryptionKey.Get(), o.EncryptionKey.IsSet()
+}
+
+// HasEncryptionKey returns a boolean if a field has been set.
+func (o *TrainRequest) HasEncryptionKey() bool {
+	if o != nil && o.EncryptionKey.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetEncryptionKey gets a reference to the given NullableString and assigns it to the EncryptionKey field.
+func (o *TrainRequest) SetEncryptionKey(v string) {
+	o.EncryptionKey.Set(&v)
+}
+
+// SetEncryptionKeyNil sets the value for EncryptionKey to be an explicit nil
+func (o *TrainRequest) SetEncryptionKeyNil() {
+	o.EncryptionKey.Set(nil)
+}
+
+// UnsetEncryptionKey ensures that no value is present for EncryptionKey, not even an explicit nil
+func (o *TrainRequest) UnsetEncryptionKey() {
+	o.EncryptionKey.Unset()
 }
 
 // GetNLists returns the NLists field value if set, zero value otherwise (both if not set or set to explicit null).
@@ -155,6 +159,7 @@ func (o *TrainRequest) HasNLists() bool {
 func (o *TrainRequest) SetNLists(v int32) {
 	o.NLists.Set(&v)
 }
+
 // SetNListsNil sets the value for NLists to be an explicit nil
 func (o *TrainRequest) SetNListsNil() {
 	o.NLists.Set(nil)
@@ -197,6 +202,7 @@ func (o *TrainRequest) HasBatchSize() bool {
 func (o *TrainRequest) SetBatchSize(v int32) {
 	o.BatchSize.Set(&v)
 }
+
 // SetBatchSizeNil sets the value for BatchSize to be an explicit nil
 func (o *TrainRequest) SetBatchSizeNil() {
 	o.BatchSize.Set(nil)
@@ -239,6 +245,7 @@ func (o *TrainRequest) HasMaxIters() bool {
 func (o *TrainRequest) SetMaxIters(v int32) {
 	o.MaxIters.Set(&v)
 }
+
 // SetMaxItersNil sets the value for MaxIters to be an explicit nil
 func (o *TrainRequest) SetMaxItersNil() {
 	o.MaxIters.Set(nil)
@@ -281,6 +288,7 @@ func (o *TrainRequest) HasTolerance() bool {
 func (o *TrainRequest) SetTolerance(v float32) {
 	o.Tolerance.Set(&v)
 }
+
 // SetToleranceNil sets the value for Tolerance to be an explicit nil
 func (o *TrainRequest) SetToleranceNil() {
 	o.Tolerance.Set(nil)
@@ -323,6 +331,7 @@ func (o *TrainRequest) HasMaxMemory() bool {
 func (o *TrainRequest) SetMaxMemory(v int32) {
 	o.MaxMemory.Set(&v)
 }
+
 // SetMaxMemoryNil sets the value for MaxMemory to be an explicit nil
 func (o *TrainRequest) SetMaxMemoryNil() {
 	o.MaxMemory.Set(nil)
@@ -334,7 +343,7 @@ func (o *TrainRequest) UnsetMaxMemory() {
 }
 
 func (o TrainRequest) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -343,9 +352,11 @@ func (o TrainRequest) MarshalJSON() ([]byte, error) {
 
 func (o TrainRequest) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	toSerialize["index_name"] = o.IndexName
-	if o.IndexKey.IsSet() {
-		toSerialize["index_key"] = o.IndexKey.Get()
+	if !IsNil(o.CollectionName) {
+		toSerialize["collection_name"] = o.CollectionName
+	}
+	if o.EncryptionKey.IsSet() {
+		toSerialize["encryption_key"] = o.EncryptionKey.Get()
 	}
 	if o.NLists.IsSet() {
 		toSerialize["n_lists"] = o.NLists.Get()
@@ -363,43 +374,6 @@ func (o TrainRequest) ToMap() (map[string]interface{}, error) {
 		toSerialize["max_memory"] = o.MaxMemory.Get()
 	}
 	return toSerialize, nil
-}
-
-func (o *TrainRequest) UnmarshalJSON(data []byte) (err error) {
-	// This validates that all required properties are included in the JSON object
-	// by unmarshalling the object into a generic map with string keys and checking
-	// that every required field exists as a key in the generic map.
-	requiredProperties := []string{
-		"index_name",
-	}
-
-	allProperties := make(map[string]interface{})
-
-	err = json.Unmarshal(data, &allProperties)
-
-	if err != nil {
-		return err;
-	}
-
-	for _, requiredProperty := range(requiredProperties) {
-		if _, exists := allProperties[requiredProperty]; !exists {
-			return fmt.Errorf("no value given for required property %v", requiredProperty)
-		}
-	}
-
-	varTrainRequest := _TrainRequest{}
-
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	
-	err = decoder.Decode(&varTrainRequest)
-
-	if err != nil {
-		return err
-	}
-
-	*o = TrainRequest(varTrainRequest)
-
-	return err
 }
 
 type NullableTrainRequest struct {
@@ -437,5 +411,3 @@ func (v *NullableTrainRequest) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

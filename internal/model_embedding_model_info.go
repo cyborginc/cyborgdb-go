@@ -11,8 +11,8 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
@@ -23,7 +23,7 @@ var _ MappedNullable = &EmbeddingModelInfo{}
 type EmbeddingModelInfo struct {
 	// Canonical model name. The bare name, without the organization prefix, is also accepted, in any case.
 	Name string `json:"name"`
-	// Length of each embedding; indexes created with this model use it as their dimension.
+	// Length of each embedding; collections created with this model use it as their dimension.
 	Dimension int32 `json:"dimension"`
 	// Longest input, in tokens, before truncation.
 	MaxSeqLength int32 `json:"max_seq_length"`
@@ -178,7 +178,7 @@ func (o *EmbeddingModelInfo) SetNormalize(v bool) {
 }
 
 func (o EmbeddingModelInfo) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -212,10 +212,10 @@ func (o *EmbeddingModelInfo) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -224,7 +224,7 @@ func (o *EmbeddingModelInfo) UnmarshalJSON(data []byte) (err error) {
 	varEmbeddingModelInfo := _EmbeddingModelInfo{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varEmbeddingModelInfo)
 
 	if err != nil {
@@ -271,5 +271,3 @@ func (v *NullableEmbeddingModelInfo) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

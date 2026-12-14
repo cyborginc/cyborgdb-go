@@ -62,9 +62,9 @@ func NewClient(baseURL, apiKey string, verifySSL bool) (*Client, error) {
 }
 
 // refuseRedirect never follows a redirect. Go strips Authorization and cookies
-// across hosts but forwards every other header, so X-API-Key and X-Index-Key
-// would reach wherever the redirect points, as would an index_key body resent
-// on a 307/308. The service never redirects its API, so a 3xx means the base
+// across hosts but forwards every other header, so X-API-Key and
+// X-Encryption-Key would reach wherever the redirect points, as would an
+// encryption_key body resent on a 307/308. The service never redirects its API, so a 3xx means the base
 // URL or something in front of the service is misconfigured; the caller gets
 // the 3xx as an error naming where it pointed. cyborgdb-py and cyborgdb-js
 // refuse redirects the same way.
@@ -72,18 +72,18 @@ func refuseRedirect(req *http.Request, via []*http.Request) error {
 	return fmt.Errorf("refusing to follow a redirect from %s to %s: check the client's base URL", via[0].URL, req.URL)
 }
 
-// ListIndexes returns all encrypted index names
-func (c *Client) ListIndexes(ctx context.Context) ([]string, error) {
-	resp, _, err := c.APIClient.DefaultAPI.ListIndexes(ctx).Execute()
+// ListCollections returns all encrypted collection names
+func (c *Client) ListCollections(ctx context.Context) ([]string, error) {
+	resp, _, err := c.APIClient.CollectionsAPI.ListCollections(ctx).Execute()
 	if err != nil {
-		return nil, fmt.Errorf("failed to list indexes: %w", err)
+		return nil, fmt.Errorf("failed to list collections: %w", err)
 	}
-	return resp.Indexes, nil
+	return resp.Collections, nil
 }
 
 // GetHealth checks the health status of the service
 func (c *Client) GetHealth(ctx context.Context) (map[string]string, error) {
-	health, _, err := c.APIClient.DefaultAPI.HealthCheck(ctx).Execute()
+	health, _, err := c.APIClient.ServiceAPI.HealthCheck(ctx).Execute()
 	if err != nil {
 		return nil, fmt.Errorf("health check failed: %w", err)
 	}

@@ -246,14 +246,14 @@ func TestUnitFlow(t *testing.T) {
 
 	dim := int32(dimension)
 	metric := "euclidean"
-	createParams := &cyborgdb.CreateIndexParams{
-		IndexName: indexName,
-		IndexKey:  indexKeyBytes,
-		Dimension: &dim,
-		Metric:    &metric,
+	createParams := &cyborgdb.CreateCollectionParams{
+		CollectionName: indexName,
+		EncryptionKey:  indexKeyBytes,
+		Dimension:      &dim,
+		Metric:         &metric,
 	}
 
-	index, err := client.CreateIndex(ctx, createParams)
+	index, err := client.CreateCollection(ctx, createParams)
 	if err != nil {
 		t.Fatalf("Failed to create index: %v", err)
 	}
@@ -261,7 +261,7 @@ func TestUnitFlow(t *testing.T) {
 	// Clean up at the end
 	defer func() {
 		if index != nil {
-			_ = index.DeleteIndex(ctx)
+			_ = index.DeleteCollection(ctx)
 		}
 	}()
 
@@ -409,7 +409,7 @@ func TestUnitFlow(t *testing.T) {
 			getIndicesStr[i] = strconv.Itoa(idx)
 		}
 
-		include := []string{"vector", "contents", "metadata"}
+		include := []string{"vector", "document", "metadata"}
 		getResults, err := index.Get(ctx, getIndicesStr, include)
 		if err != nil {
 			t.Errorf("Failed to get vectors: %v", err)
@@ -801,7 +801,7 @@ func TestUnitFlow(t *testing.T) {
 			getIndicesStr[i] = strconv.Itoa(idx)
 		}
 
-		include := []string{"vector", "contents", "metadata"}
+		include := []string{"vector", "document", "metadata"}
 		getResults, err := index.Get(ctx, getIndicesStr, include)
 		if err != nil {
 			t.Errorf("Failed to get vectors: %v", err)
@@ -883,7 +883,7 @@ func TestUnitFlow(t *testing.T) {
 			getIndicesStr[i] = strconv.Itoa(idx)
 		}
 
-		include := []string{"vector", "contents", "metadata"}
+		include := []string{"vector", "document", "metadata"}
 		getResults, err := index.Get(ctx, getIndicesStr, include)
 		if err != nil {
 			t.Errorf("Failed to get vectors: %v", err)
@@ -927,7 +927,7 @@ func TestUnitFlow(t *testing.T) {
 
 	// Test 17: List Indexes
 	t.Run("test_17_list_indexes", func(t *testing.T) {
-		indexes, err := client.ListIndexes(ctx)
+		indexes, err := client.ListCollections(ctx)
 		if err != nil {
 			t.Errorf("Failed to list indexes: %v", err)
 		}
@@ -951,7 +951,7 @@ func TestUnitFlow(t *testing.T) {
 
 	// Test 18: Index Properties
 	t.Run("test_18_index_properties", func(t *testing.T) {
-		name := index.GetIndexName()
+		name := index.GetCollectionName()
 		if name != indexName {
 			t.Errorf("Index name does not match: expected %s, got %s", indexName, name)
 		}
@@ -959,12 +959,12 @@ func TestUnitFlow(t *testing.T) {
 
 	// Test 19: Load Index
 	t.Run("test_19_load_index", func(t *testing.T) {
-		loadedIndex, err := client.LoadIndex(ctx, indexName, indexKeyBytes)
+		loadedIndex, err := client.LoadCollection(ctx, indexName, indexKeyBytes)
 		if err != nil {
 			t.Errorf("Failed to load index: %v", err)
 		}
 
-		loadedName := loadedIndex.GetIndexName()
+		loadedName := loadedIndex.GetCollectionName()
 		if loadedName != indexName {
 			t.Errorf("Loaded index name does not match: expected %s, got %s", indexName, loadedName)
 		}

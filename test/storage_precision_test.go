@@ -102,7 +102,7 @@ func TestStoragePrecisionModel(t *testing.T) {
 		for _, tier := range turboQuantTiers {
 			tier := tier
 			t.Run(tier, func(t *testing.T) {
-				req := internal.NewCreateIndexRequest("idx")
+				req := internal.NewCreateCollectionRequest()
 				req.SetStoragePrecision(tier)
 				if !req.HasStoragePrecision() {
 					t.Fatalf("HasStoragePrecision = false after setting %q", tier)
@@ -115,7 +115,7 @@ func TestStoragePrecisionModel(t *testing.T) {
 	})
 
 	t.Run("StoragePrecisionOptional", func(t *testing.T) {
-		req := internal.NewCreateIndexRequest("idx")
+		req := internal.NewCreateCollectionRequest()
 		if req.HasStoragePrecision() {
 			t.Error("HasStoragePrecision = true on a fresh request, want false")
 		}
@@ -133,7 +133,7 @@ func TestStoragePrecisionModel(t *testing.T) {
 		for _, tier := range validPrecisions {
 			tier := tier
 			t.Run(tier, func(t *testing.T) {
-				req := internal.NewCreateIndexRequest("idx")
+				req := internal.NewCreateCollectionRequest()
 				req.SetStoragePrecision(tier)
 				payload, err := req.ToMap()
 				if err != nil {
@@ -154,7 +154,7 @@ func TestStoragePrecisionModel(t *testing.T) {
 		for _, tier := range turboQuantTiers {
 			tier := tier
 			t.Run(tier, func(t *testing.T) {
-				req := internal.NewCreateIndexRequest("idx")
+				req := internal.NewCreateCollectionRequest()
 				req.SetStoragePrecision(tier)
 
 				data, err := json.Marshal(req)
@@ -162,7 +162,7 @@ func TestStoragePrecisionModel(t *testing.T) {
 					t.Fatalf("Marshal failed: %v", err)
 				}
 
-				var restored internal.CreateIndexRequest
+				var restored internal.CreateCollectionRequest
 				if err := json.Unmarshal(data, &restored); err != nil {
 					t.Fatalf("Unmarshal failed: %v", err)
 				}
@@ -198,7 +198,7 @@ func TestStoragePrecisionIntegration(t *testing.T) {
 		ids[i] = strconv.Itoa(i)
 	}
 
-	buildTrainedIndex := func(t *testing.T, precision, metric string) *cyborgdb.EncryptedIndex {
+	buildTrainedIndex := func(t *testing.T, precision, metric string) *cyborgdb.Collection {
 		t.Helper()
 		key := generateRandomKey()
 		dim := int32(tqDim)
@@ -206,9 +206,9 @@ func TestStoragePrecisionIntegration(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 		defer cancel()
 
-		index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-			IndexName:        generateUniqueName("tq_" + precision + "_" + metric + "_"),
-			IndexKey:         key,
+		index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+			CollectionName:   generateUniqueName("tq_" + precision + "_" + metric + "_"),
+			EncryptionKey:    key,
 			Dimension:        &dim,
 			Metric:           &metric,
 			StoragePrecision: &precision,
@@ -219,7 +219,7 @@ func TestStoragePrecisionIntegration(t *testing.T) {
 		t.Cleanup(func() {
 			cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cleanupCancel()
-			_ = index.DeleteIndex(cleanupCtx)
+			_ = index.DeleteCollection(cleanupCtx)
 		})
 
 		if err = index.UpsertVectors(ctx, ids, vectors, nil); err != nil {
@@ -258,7 +258,7 @@ func TestStoragePrecisionIntegration(t *testing.T) {
 	// find itself. Exhaustive search (n_probes == n_lists) removes IVF
 	// partitioning as a variable, so the only recall loss left is TurboQuant's
 	// quantization — which the threshold tolerates.
-	assertSelfRecall := func(t *testing.T, index *cyborgdb.EncryptedIndex, precision string, minRecall float64) {
+	assertSelfRecall := func(t *testing.T, index *cyborgdb.Collection, precision string, minRecall float64) {
 		t.Helper()
 		const numProbe = 50
 		nProbes := int32(tqNLists)

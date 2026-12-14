@@ -1,120 +1,223 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Regenerates the Go client in internal/ from the cyborgdb-service contract.
+# Run from the project root:
+#
+#   ./update-openapi-client.sh
+#
+# CI runs this and fails if it changes anything, so the committed client
+# always matches the service version in .cyborgdb-service-version.
+#
+# Where the spec comes from, first match wins:
+#   CYBORGDB_SPEC=path/to/openapi.json   a spec file, to try an unreleased contract
+#   CYBORGDB_SERVICE_BIN=path            an installed cyborgdb-service binary
+#   (neither)                            the pinned version, pip-installed into a
+#                                        throwaway venv; pip must reach the
+#                                        CodeArtifact index (PIP_INDEX_URL)
+# A service binary is started on a free port with its own empty data directory,
+# and the spec is read from GET /v1/openapi.json.
+#
+# Before generating, the spec is pre-processed:
+#   - every `examples` key is removed: OpenAPI Generator 7.22.0 attaches the
+#     wrong description to a property whose schema carries one. Keys of name
+#     maps (`properties`, `paths`, ...) are names, and literal values
+#     (`default`, `enum`, ...) are data, so an `examples` there is kept;
+#   - everything marked `deprecated: true` is removed: operations, parameters
+#     and schema properties (and their `required` entries). The deprecated
+#     names exist for clients built before v0.19; this client uses only the
+#     current ones, and its own deprecated names are hand-written aliases.
+# cyborgdb-py and cyborgdb-js pre-process the same way; keep the rules in step.
+#
+# Needs: Go, Node.js (npx), Java 11+ for the generator, perl, and python3 to
+# install the pinned service.
 
-set -e
+set -euo pipefail
 
-# The spec's source of truth is cyborgdb-service. By default it's read from a
-# sibling checkout; set CYBORGDB_SERVICE_DIR to point elsewhere, or pass the
-# spec's path directly.
-SERVICE_DIR="${CYBORGDB_SERVICE_DIR:-../cyborgdb-service}"
-SPEC="${1:-$SERVICE_DIR/openapi/openapi.json}"
+cd "$(dirname "$0")"
 
-echo "Generating Go client from $SPEC..."
+GENERATOR_CLI="@openapitools/openapi-generator-cli@2.44.1"  # the generator itself is pinned in openapitools.json
+PIN="$(tr -d '[:space:]' < .cyborgdb-service-version)"
 
-if [ ! -f "$SPEC" ]; then
-    echo "Error: $SPEC not found!"
-    echo "Usage: $0 [path/to/openapi.json]"
-    echo "  or:  CYBORGDB_SERVICE_DIR=path/to/cyborgdb-service $0"
-    exit 1
+WORK="$(mktemp -d)"
+SERVICE_PID=""
+cleanup() {
+    if [ -n "$SERVICE_PID" ]; then
+        kill "$SERVICE_PID" 2>/dev/null || true
+        wait "$SERVICE_PID" 2>/dev/null || true
+    fi
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+# Starts the service binary $1 and saves the spec it serves to $WORK/served.json.
+fetch_spec() {
+    local bin="$1" port data log url
+    port="$(node -e 'const s = require("net").createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });')"
+    data="$WORK/service"
+    log="$WORK/service.log"
+    mkdir -p "$data/disk" "$data/tmp"
+    url="http://127.0.0.1:$port"
+
+    # A clean environment, so no CYBORGDB_* setting or config file from the
+    # caller's shell (a KMS registry, a root key) can change what starts.
+    (cd "$data" && exec env -i PATH="$PATH" HOME="$data" TMPDIR="$data/tmp" \
+        PORT="$port" CYBORGDB_DB_TYPE=disk CYBORGDB_DISK_PATH="$data/disk" \
+        "$bin") > "$log" 2>&1 &
+    SERVICE_PID=$!
+
+    local health=""
+    for _ in $(seq 1 60); do
+        if ! kill -0 "$SERVICE_PID" 2>/dev/null; then
+            break
+        fi
+        if health="$(curl -fsS "$url/v1/health" 2>/dev/null)"; then
+            break
+        fi
+        sleep 1
+    done
+    if [ -z "$health" ]; then
+        echo "Error: cyborgdb-service did not come up on port $port. Its log:" >&2
+        cat "$log" >&2
+        exit 1
+    fi
+
+    local served
+    served="$(node -e 'console.log(JSON.parse(process.argv[1]).version ?? "")' "$health")"
+    if [ "$served" != "$PIN" ]; then
+        echo "Warning: the service reports version '$served', but .cyborgdb-service-version pins '$PIN'" >&2
+        if [ -z "${CYBORGDB_SERVICE_BIN:-}" ]; then
+            exit 1
+        fi
+    fi
+
+    curl -fsS "$url/v1/openapi.json" -o "$WORK/served.json"
+    kill "$SERVICE_PID" 2>/dev/null || true
+    wait "$SERVICE_PID" 2>/dev/null || true
+    SERVICE_PID=""
+}
+
+if [ -n "${CYBORGDB_SPEC:-}" ]; then
+    echo "Spec: $CYBORGDB_SPEC (CYBORGDB_SPEC; the pin is not checked)"
+    cp "$CYBORGDB_SPEC" "$WORK/served.json"
+    SPEC_BASE="$(cd "$(dirname "$CYBORGDB_SPEC")" && pwd)"
+elif [ -n "${CYBORGDB_SERVICE_BIN:-}" ]; then
+    echo "Spec: served by $CYBORGDB_SERVICE_BIN"
+    fetch_spec "$CYBORGDB_SERVICE_BIN"
+    SPEC_BASE="$WORK"
+else
+    echo "Spec: served by cyborgdb-service==$PIN"
+    python3 -m venv "$WORK/venv"
+    "$WORK/venv/bin/pip" install --quiet --disable-pip-version-check "cyborgdb-service==$PIN"
+    fetch_spec "$WORK/venv/bin/cyborgdb-service"
+    SPEC_BASE="$WORK"
 fi
 
-# Check if openapi-generator-cli is installed
-if ! command -v openapi-generator-cli &> /dev/null; then
-    echo "Installing openapi-generator-cli..."
-    npm install -g @openapitools/openapi-generator-cli
-fi
+# The pre-processed copy lives in $WORK, so relative external $refs (possible
+# only in a CYBORGDB_SPEC file) are made absolute against the spec's directory.
+node - "$WORK/served.json" "$WORK/openapi.json" "$SPEC_BASE" <<'JS'
+const fs = require("node:fs");
+const path = require("node:path");
 
-# OpenAPI Generator 7.22.0 attaches the wrong description to a property whose
-# schema carries `examples` (embedding_model got the X-Index-Key header's
-# text). Examples don't affect the generated code, so drop them. Keep in
-# step with the same block in the other SDKs' regen scripts.
-SPEC_TMP_DIR=$(mktemp -d)
-trap 'rm -rf "$SPEC_TMP_DIR"' EXIT
-node -e '
-const fs = require("fs");
-const strip = (v) => {
-    if (Array.isArray(v)) return v.map(strip);
-    if (v && typeof v === "object") {
-        const out = {};
-        for (const [k, x] of Object.entries(v)) if (k !== "examples") out[k] = strip(x);
-        return out;
+const [src, dst, base] = process.argv.slice(2);
+const HTTP_METHODS = new Set(["get", "put", "post", "delete", "patch", "head", "options", "trace"]);
+const NAME_MAPS = new Set(["properties", "patternProperties", "$defs", "definitions", "components",
+    "schemas", "paths", "responses", "parameters", "requestBodies", "headers", "securitySchemes",
+    "links", "callbacks", "content", "encoding", "webhooks", "dependentSchemas"]);
+const LITERALS = new Set(["example", "examples", "default", "enum", "const", "x-examples"]);
+
+const deprecated = (node) => node !== null && typeof node === "object" && node.deprecated === true;
+const isExternalRelative = (ref) =>
+    !ref.startsWith("#") && !/^[a-z][a-z0-9+.-]*:/i.test(ref) && !path.isAbsolute(ref);
+
+// Drops examples and everything deprecated, recursively. `mapKey` is set when
+// `node` is a name map, to the key that holds it.
+const prune = (node, mapKey = null) => {
+    if (Array.isArray(node)) return node.filter((item) => !deprecated(item)).map((item) => prune(item));
+    if (node === null || typeof node !== "object") return node;
+    const out = {};
+    for (const [key, value] of Object.entries(node)) {
+        if (mapKey !== null) {
+            if (!(mapKey === "properties" && deprecated(value))) out[key] = prune(value);
+            continue;
+        }
+        if (key === "examples") continue;
+        if (key === "$ref" && typeof value === "string" && isExternalRelative(value)) {
+            out[key] = path.resolve(base, value);
+            continue;
+        }
+        out[key] = LITERALS.has(key) ? value : prune(value, NAME_MAPS.has(key) ? key : null);
     }
-    return v;
+    if (Array.isArray(out.required) && out.properties && typeof out.properties === "object") {
+        out.required = out.required.filter((name) => name in out.properties);
+    }
+    return out;
 };
-fs.writeFileSync(process.argv[2], JSON.stringify(strip(JSON.parse(fs.readFileSync(process.argv[1], "utf8"))), null, 2));
-' "$SPEC" "$SPEC_TMP_DIR/openapi.json"
-SPEC="$SPEC_TMP_DIR/openapi.json"
 
-# Backup custom wrapper file
-echo "Backing up custom files..."
-cp internal/client_wrapper.go /tmp/client_wrapper.go.bak
+const spec = JSON.parse(fs.readFileSync(src, "utf8"));
+const paths = {};
+for (const [route, item] of Object.entries(spec.paths ?? {})) {
+    const kept = Object.fromEntries(
+        Object.entries(item).filter(([key, op]) => !(HTTP_METHODS.has(key) && deprecated(op))),
+    );
+    if (Object.keys(kept).some((key) => HTTP_METHODS.has(key))) paths[route] = kept;
+}
+spec.paths = paths;
+fs.writeFileSync(dst, `${JSON.stringify(prune(spec), null, 2)}\n`);
+JS
 
-# Clean existing generated files
-echo "Cleaning old generated files..."
-rm -f internal/*.go
+# The generator never deletes a file it no longer produces, so start empty;
+# a removed schema must not leave its model behind. client_wrapper.go and
+# .openapi-generator-ignore are hand-written and stay.
+find internal -mindepth 1 -maxdepth 1 \
+    ! -name client_wrapper.go ! -name .openapi-generator-ignore \
+    -exec rm -rf {} +
 
-# Generate the Go client
-echo "Generating Go client..."
-openapi-generator-cli generate \
-    -i "$SPEC" \
+echo "Generating the Go client..."
+npx --yes "$GENERATOR_CLI" generate \
+    -i "$WORK/openapi.json" \
     -g go \
     -o ./internal \
     --package-name internal \
-    --additional-properties=isGoSubmodule=true,withGoMod=false \
-    --skip-validate-spec
+    --additional-properties=isGoSubmodule=true,withGoMod=false
 
-# Restore custom wrapper file
-echo "Restoring custom files..."
-cp /tmp/client_wrapper.go.bak internal/client_wrapper.go
+# Only the Go sources are kept: the generator's docs, tests, README and build
+# scaffolding describe a standalone module this package is not.
+find internal -mindepth 1 -maxdepth 1 \
+    ! -name '*.go' ! -name .openapi-generator-ignore \
+    -exec rm -rf {} +
 
-echo "Fixing generated code issues..."
-
-# The contract carries contents as a plain (nullable) string, so the generator
-# emits no format:binary types any more and the old hand-written Contents /
-# BinaryVectorBatchContentsInner models and the os.File rewrite of
-# GetResultItem are gone. Fail loudly if format:binary ever comes back rather
-# than shipping *os.File in a model.
-if grep -l 'os\.File' internal/model_*.go 2>/dev/null; then
-    echo "Error: a generated model uses *os.File (format:binary in the spec); contents must be UTF-8 strings"
+# The contract carries documents as plain (nullable) strings, so no model
+# should use format:binary. Fail rather than ship *os.File in a model.
+if grep -l 'os\.File' internal/model_*.go; then
+    echo "Error: a generated model uses *os.File (format:binary in the spec); documents must be UTF-8 strings" >&2
     exit 1
 fi
 
-# Fix DisallowUnknownFields - server may return extra fields not in OpenAPI spec
-# This allows the client to accept responses with additional fields
-echo "Removing strict field checking..."
-for f in internal/model_*.go; do
-    sed -i '' 's/decoder.DisallowUnknownFields()//g' "$f"
-done
+# The service may return fields the spec doesn't list (and, with the
+# deprecated properties stripped, it does: index_name, training_indexes), so
+# the models must not reject unknown fields.
+perl -pi -e 's/decoder\.DisallowUnknownFields\(\)//g' internal/model_*.go
 if grep -l 'DisallowUnknownFields' internal/model_*.go; then
-    echo "Error: strict field checking left in the models above"
+    echo "Error: strict field checking left in the models above" >&2
     exit 1
 fi
 
 # Debug logging dumps the full request/response, leaking the X-API-Key header,
-# request bodies (index keys), and response bodies (minted user keys). Log only
-# method/path/status instead (CodeQL go/clear-text-logging).
-echo "Stripping sensitive data from debug logging..."
-sed -i '' 's|dump, err := httputil.DumpRequestOut(request, true)|dump, err := []byte(fmt.Sprintf("%s %s", request.Method, request.URL.Path)), error(nil)|' internal/client.go
-sed -i '' 's|dump, err := httputil.DumpResponse(resp, true)|dump, err := []byte(resp.Status), error(nil)|' internal/client.go
-sed -i '' '\|"net/http/httputil"|d' internal/client.go
-if grep -q 'httputil\.Dump' internal/client.go; then
-    echo "Error: internal/client.go still dumps full requests/responses in debug logging"
+# request bodies (encryption keys) and response bodies (minted user keys). Log
+# only method/path/status instead (CodeQL go/clear-text-logging).
+perl -pi -e '
+    s|dump, err := httputil\.DumpRequestOut\(request, true\)|dump, err := []byte(fmt.Sprintf("%s %s", request.Method, request.URL.Path)), error(nil)|;
+    s|dump, err := httputil\.DumpResponse\(resp, true\)|dump, err := []byte(resp.Status), error(nil)|;
+    $_ = "" if m|"net/http/httputil"|;
+' internal/client.go
+if grep -q 'httputil' internal/client.go; then
+    echo "Error: internal/client.go still dumps full requests/responses in debug logging" >&2
     exit 1
 fi
 
-# Clean up extra generated files
-echo "Cleaning up extra files..."
-rm -rf internal/docs internal/test internal/api internal/.openapi-generator
-rm -f internal/.travis.yml internal/git_push.sh internal/.gitignore internal/README.md internal/go.mod internal/go.sum
+gofmt -w internal
 
-# Test build
-echo "Testing build..."
-go mod tidy
-if go build ./...; then
-    echo "Build successful!"
-else
-    echo "Build failed - please check for errors"
-    exit 1
-fi
+echo "Building..."
+go build ./...
+go vet ./internal
 
-echo ""
-echo "Go OpenAPI client updated successfully!"
+echo "OpenAPI client updated from cyborgdb-service $PIN."

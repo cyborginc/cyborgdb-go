@@ -15,11 +15,10 @@ import (
 	"fmt"
 )
 
-
-// QueryRequestQueryVectors Query vector, or a list of them for a batch. The response mirrors the request: a flat result list for a single vector, a list of lists for a batch.
+// QueryRequestQueryVectors Query vector, or a list of them for a batch. The response mirrors the request: a flat result list for a single vector, a list of lists for a batch. Send exactly one of `query_vectors` and `query_document`.
 type QueryRequestQueryVectors struct {
 	ArrayOfArrayOfFloat32 *[][]float32
-	ArrayOfFloat32 *[]float32
+	ArrayOfFloat32        *[]float32
 }
 
 // Unmarshal JSON data into any of the pointers in the struct
@@ -31,7 +30,7 @@ func (dst *QueryRequestQueryVectors) UnmarshalJSON(data []byte) error {
 	}
 
 	// try to unmarshal JSON data into ArrayOfArrayOfFloat32
-	err = json.Unmarshal(data, &dst.ArrayOfArrayOfFloat32);
+	err = json.Unmarshal(data, &dst.ArrayOfArrayOfFloat32)
 	if err == nil {
 		jsonArrayOfArrayOfFloat32, _ := json.Marshal(dst.ArrayOfArrayOfFloat32)
 		if string(jsonArrayOfArrayOfFloat32) == "{}" { // empty struct
@@ -44,7 +43,7 @@ func (dst *QueryRequestQueryVectors) UnmarshalJSON(data []byte) error {
 	}
 
 	// try to unmarshal JSON data into ArrayOfFloat32
-	err = json.Unmarshal(data, &dst.ArrayOfFloat32);
+	err = json.Unmarshal(data, &dst.ArrayOfFloat32)
 	if err == nil {
 		jsonArrayOfFloat32, _ := json.Marshal(dst.ArrayOfFloat32)
 		if string(jsonArrayOfFloat32) == "{}" { // empty struct
@@ -71,7 +70,6 @@ func (src QueryRequestQueryVectors) MarshalJSON() ([]byte, error) {
 
 	return nil, nil // no data in anyOf schemas
 }
-
 
 type NullableQueryRequestQueryVectors struct {
 	value *QueryRequestQueryVectors
@@ -108,5 +106,3 @@ func (v *NullableQueryRequestQueryVectors) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

@@ -89,7 +89,7 @@ func bruteForceNearest(query []float32, vectors [][]float32, ids []string, k int
 }
 
 // newScaleIndex creates an untrained index, optionally tweaked by extra.
-func newScaleIndex(t *testing.T, prefix string, extra func(*cyborgdb.CreateIndexParams)) *cyborgdb.EncryptedIndex {
+func newScaleIndex(t *testing.T, prefix string, extra func(*cyborgdb.CreateCollectionParams)) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	dim := int32(scaleDim)
@@ -97,29 +97,29 @@ func newScaleIndex(t *testing.T, prefix string, extra func(*cyborgdb.CreateIndex
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	params := &cyborgdb.CreateIndexParams{
-		IndexName: generateUniqueName(prefix),
-		IndexKey:  generateRandomKey(),
-		Dimension: &dim,
-		Metric:    &metric,
+	params := &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName(prefix),
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      &dim,
+		Metric:         &metric,
 	}
 	if extra != nil {
 		extra(params)
 	}
-	index, err := client.CreateIndex(ctx, params)
+	index, err := client.CreateCollection(ctx, params)
 	if err != nil {
 		t.Fatalf("CreateIndex failed: %v", err)
 	}
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 	return index
 }
 
 // queryIDs runs a query and returns the result ids in rank order.
-func rankedQueryIDs(t *testing.T, index *cyborgdb.EncryptedIndex, input cyborgdb.QueryInput) []string {
+func rankedQueryIDs(t *testing.T, index *cyborgdb.Collection, input cyborgdb.QueryInput) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -139,8 +139,8 @@ func rankedQueryIDs(t *testing.T, index *cyborgdb.EncryptedIndex, input cyborgdb
 
 // parityFixture holds the two indexes that must behave identically.
 type parityFixture struct {
-	jsonIndex   *cyborgdb.EncryptedIndex
-	binaryIndex *cyborgdb.EncryptedIndex
+	jsonIndex   *cyborgdb.Collection
+	binaryIndex *cyborgdb.Collection
 	ids         []string
 	vectors     [][]float32
 }
@@ -281,7 +281,7 @@ func TestBinaryAndJSONEncodersFilterIdentically(t *testing.T) {
 // -- include projection ---------------------------------------------------- //
 
 // includeFixture is a one-row index for probing what `include` accepts.
-func includeFixture(t *testing.T) (*cyborgdb.EncryptedIndex, []float32) {
+func includeFixture(t *testing.T) (*cyborgdb.Collection, []float32) {
 	t.Helper()
 	index := newScaleIndex(t, "include_", nil)
 	vector := seededVectors(2, 1)[0]
@@ -293,7 +293,7 @@ func includeFixture(t *testing.T) (*cyborgdb.EncryptedIndex, []float32) {
 		Metadata: map[string]interface{}{"n": 1},
 	}
 	contents := "hello"
-	item.SetContents(cyborgdb.Contents{String: &contents})
+	item.Document = &contents
 	if err := index.Upsert(ctx, cyborgdb.VectorItems{item}); err != nil {
 		t.Fatalf("Upsert failed: %v", err)
 	}
@@ -332,13 +332,13 @@ func TestIncludeSupportedValuesAreHonoured(t *testing.T) {
 	}
 }
 
-func TestIncludeGetHonoursVectorAndContents(t *testing.T) {
+func TestIncludeGetHonoursVectorAndDocument(t *testing.T) {
 	// Valid on Get but rejected by Query (cyborgdb-core#2404).
 	index, _ := includeFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	resp, err := index.Get(ctx, []string{"only"}, []string{"vector", "contents"})
+	resp, err := index.Get(ctx, []string{"only"}, []string{"vector", "document"})
 	if err != nil {
 		t.Fatalf("Get failed: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestIncludeGetHonoursVectorAndContents(t *testing.T) {
 	if len(resp.Results[0].Vector) == 0 {
 		t.Error("include=[vector] should return the vector")
 	}
-	if got := resp.Results[0].GetContents(); got != "hello" {
+	if got := resp.Results[0].GetDocument(); got != "hello" {
 		t.Errorf("contents = %q, want \"hello\"", got)
 	}
 }
@@ -384,7 +384,7 @@ func assertIncludeRejected(t *testing.T, method string, err error) {
 // largeBatchIndex seeds scaleN vectors. Not enough to train:
 // AUTO_TRAIN_MIN_VECTORS is 65536, so search here is still exact, which is what
 // makes the brute-force comparisons below verifiable.
-func largeBatchIndex(t *testing.T) *cyborgdb.EncryptedIndex {
+func largeBatchIndex(t *testing.T) *cyborgdb.Collection {
 	t.Helper()
 	index := newScaleIndex(t, "scale_", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -472,7 +472,7 @@ func TestLargeBatchTopKPrefixInvariant(t *testing.T) {
 // -- training boundaries --------------------------------------------------- //
 
 // seedForTraining upserts n vectors into a fresh index and returns their ids.
-func seedForTraining(t *testing.T, index *cyborgdb.EncryptedIndex, n int) []string {
+func seedForTraining(t *testing.T, index *cyborgdb.Collection, n int) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -577,7 +577,7 @@ const precisionN = 500
 
 // precisionFixture seeds the same corpus at each precision tier.
 type precisionFixture struct {
-	indexes map[string]*cyborgdb.EncryptedIndex
+	indexes map[string]*cyborgdb.Collection
 	ids     []string
 	vectors [][]float32
 	query   []float32
@@ -587,7 +587,7 @@ type precisionFixture struct {
 func newPrecisionFixture(t *testing.T) *precisionFixture {
 	t.Helper()
 	f := &precisionFixture{
-		indexes: map[string]*cyborgdb.EncryptedIndex{},
+		indexes: map[string]*cyborgdb.Collection{},
 		ids:     paddedIDs("p", precisionN, 4),
 		vectors: seededVectors(7, precisionN),
 	}
@@ -599,7 +599,7 @@ func newPrecisionFixture(t *testing.T) *precisionFixture {
 
 	for _, precision := range []string{"float32", "float16", "tq8"} {
 		p := precision
-		index := newScaleIndex(t, "prec_"+p+"_", func(params *cyborgdb.CreateIndexParams) {
+		index := newScaleIndex(t, "prec_"+p+"_", func(params *cyborgdb.CreateCollectionParams) {
 			params.StoragePrecision = &p
 		})
 		items := make(cyborgdb.VectorItems, precisionN)

@@ -77,7 +77,7 @@ func operatorCases() []opCase {
 	}
 }
 
-func operatorIndex(t *testing.T) *cyborgdb.EncryptedIndex {
+func operatorIndex(t *testing.T) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	dim := int32(opDim)
@@ -85,11 +85,11 @@ func operatorIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: generateUniqueName("operators_"),
-		IndexKey:  generateRandomKey(),
-		Dimension: &dim,
-		Metric:    &metric,
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName("operators_"),
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      &dim,
+		Metric:         &metric,
 		MetadataSchema: map[string]cyborgdb.MetadataFieldPolicy{
 			"color":  {Filterable: boolPtr(true), Pattern: boolPtr(true)},
 			"rank":   {Filterable: boolPtr(true)},
@@ -103,7 +103,7 @@ func operatorIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	vectors := generateRandomVectors(len(opRows), opDim)
@@ -126,7 +126,7 @@ func operatorIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 }
 
 // opVectorIDs runs the same filter through the vector path.
-func opVectorIDs(t *testing.T, index *cyborgdb.EncryptedIndex, filters map[string]interface{}) []string {
+func opVectorIDs(t *testing.T, index *cyborgdb.Collection, filters map[string]interface{}) []string {
 	t.Helper()
 	ids, err := queryOpIDs(index, filters)
 	if err != nil {
@@ -135,7 +135,7 @@ func opVectorIDs(t *testing.T, index *cyborgdb.EncryptedIndex, filters map[strin
 	return ids
 }
 
-func queryOpIDs(index *cyborgdb.EncryptedIndex, filters map[string]interface{}) ([]string, error) {
+func queryOpIDs(index *cyborgdb.Collection, filters map[string]interface{}) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	resp, err := index.Query(ctx, cyborgdb.QueryParams{

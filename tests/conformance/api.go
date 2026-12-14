@@ -13,17 +13,18 @@ type api interface {
 }
 
 type client interface {
-	ListIndexes(ctx context.Context) ([]string, error)
-	CreateIndex(ctx context.Context, params *cyborgdb.CreateIndexParams) (index, error)
-	LoadIndex(ctx context.Context, indexName string, indexKey []byte) (index, error)
+	ListCollections(ctx context.Context) ([]string, error)
+	CreateCollection(ctx context.Context, params *cyborgdb.CreateCollectionParams) (index, error)
+	LoadCollection(ctx context.Context, collectionName string, encryptionKey []byte) (index, error)
 	GetHealth(ctx context.Context) (map[string]string, error)
 	GetTrainingStatus(ctx context.Context) (*cyborgdb.TrainingStatus, error)
 	ListEmbeddingModels(ctx context.Context) ([]cyborgdb.EmbeddingModel, error)
 }
 
-// index is exactly *cyborgdb.EncryptedIndex's method set the adapter calls.
+// index is exactly *cyborgdb.Collection's method set the adapter calls. The
+// protocol calls a collection handle an index.
 type index interface {
-	Describe(ctx context.Context) (*cyborgdb.IndexDescription, error)
+	Describe(ctx context.Context) (*cyborgdb.CollectionDescription, error)
 	GetNumVectors(ctx context.Context) (int32, error)
 	Upsert(ctx context.Context, input cyborgdb.UpsertInput) error
 	Query(ctx context.Context, input cyborgdb.QueryInput) (*cyborgdb.QueryResponse, error)
@@ -32,13 +33,13 @@ type index interface {
 	ListIDs(ctx context.Context) (*cyborgdb.ListIDsResponse, error)
 	Train(ctx context.Context, params cyborgdb.TrainParams) error
 	QueryMetadata(ctx context.Context, params cyborgdb.QueryMetadataParams) (*cyborgdb.QueryMetadataResponse, error)
-	DeleteIndex(ctx context.Context) error
+	DeleteCollection(ctx context.Context) error
 	CreateUser(ctx context.Context, permissions []string) (*cyborgdb.CreatedUser, error)
 	ListUsers(ctx context.Context) ([]cyborgdb.UserInfo, error)
 	DeleteUser(ctx context.Context, userID string) error
 }
 
-var _ index = (*cyborgdb.EncryptedIndex)(nil)
+var _ index = (*cyborgdb.Collection)(nil)
 
 // sdk is the real api.
 type sdk struct{}
@@ -53,16 +54,16 @@ func (sdk) NewClient(baseURL, apiKey string) (client, error) {
 
 type realClient struct{ *cyborgdb.Client }
 
-func (c realClient) CreateIndex(ctx context.Context, params *cyborgdb.CreateIndexParams) (index, error) {
-	ix, err := c.Client.CreateIndex(ctx, params)
+func (c realClient) CreateCollection(ctx context.Context, params *cyborgdb.CreateCollectionParams) (index, error) {
+	ix, err := c.Client.CreateCollection(ctx, params)
 	if err != nil {
 		return nil, err
 	}
 	return ix, nil
 }
 
-func (c realClient) LoadIndex(ctx context.Context, indexName string, indexKey []byte) (index, error) {
-	ix, err := c.Client.LoadIndex(ctx, indexName, indexKey)
+func (c realClient) LoadCollection(ctx context.Context, collectionName string, encryptionKey []byte) (index, error) {
+	ix, err := c.Client.LoadCollection(ctx, collectionName, encryptionKey)
 	if err != nil {
 		return nil, err
 	}

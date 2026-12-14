@@ -11,17 +11,17 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
 // checks if the NumVectorsResponse type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &NumVectorsResponse{}
 
-// NumVectorsResponse Result of counting the vectors in an index.
+// NumVectorsResponse Result of counting the vectors in a collection.
 type NumVectorsResponse struct {
-	// Number of vectors stored in the index.
+	// Number of vectors stored in the collection.
 	Result int32 `json:"result"`
 }
 
@@ -70,7 +70,7 @@ func (o *NumVectorsResponse) SetResult(v int32) {
 }
 
 func (o NumVectorsResponse) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -96,10 +96,10 @@ func (o *NumVectorsResponse) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -108,7 +108,7 @@ func (o *NumVectorsResponse) UnmarshalJSON(data []byte) (err error) {
 	varNumVectorsResponse := _NumVectorsResponse{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varNumVectorsResponse)
 
 	if err != nil {
@@ -155,5 +155,3 @@ func (v *NullableNumVectorsResponse) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-
