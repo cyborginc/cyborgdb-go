@@ -24,7 +24,7 @@ var (
 	ErrInvalidURL = fmt.Errorf("invalid base URL")
 	// ErrMissingKeyOrKMS is returned when CreateCollection is called with
 	// neither EncryptionKey nor KmsName set.
-	ErrMissingKeyOrKMS = fmt.Errorf("create_collection requires EncryptionKey, KmsName, or both")
+	ErrMissingKeyOrKMS = fmt.Errorf("create_collection requires exactly one of EncryptionKey or KmsName")
 	// ErrNilParams is returned when CreateCollection is called with nil params.
 	ErrNilParams = fmt.Errorf("params must not be nil")
 )
