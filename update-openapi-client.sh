@@ -77,7 +77,9 @@ fetch_spec() {
         if ! kill -0 "$SERVICE_PID" 2>/dev/null; then
             break
         fi
-        if health="$(curl -fsS "$url/v1/health" 2>/dev/null)"; then
+        # Bounded, so a service that accepts but never answers can't stall
+        # the loop.
+        if health="$(curl -fsS --max-time 2 "$url/v1/health" 2>/dev/null)"; then
             break
         fi
         sleep 1
@@ -90,7 +92,7 @@ fetch_spec() {
 
     SOURCE="cyborgdb-service $(node -e 'console.log(JSON.parse(process.argv[1]).version ?? "?")' "$health")"
 
-    curl -fsS "$url/v1/openapi.json" -o "$WORK/served.json"
+    curl -fsS --max-time 30 "$url/v1/openapi.json" -o "$WORK/served.json"
     kill "$SERVICE_PID" 2>/dev/null || true
     wait "$SERVICE_PID" 2>/dev/null || true
     SERVICE_PID=""
