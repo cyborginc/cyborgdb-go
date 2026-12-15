@@ -110,6 +110,17 @@ elif [ -n "${CYBORGDB_SERVICE_BIN:-}" ]; then
 else
     echo "Spec: served by the newest cyborgdb-service"
     python3 -m venv "$WORK/venv"
+    # Public PyPI has only releases, so without the CodeArtifact index this
+    # would quietly generate from the last release's contract. An index from
+    # pip's own config (pip.conf) counts as well as PIP_INDEX_URL.
+    pip_config="$("$WORK/venv/bin/pip" config list 2>/dev/null || true)"
+    if [ -z "${PIP_INDEX_URL:-}${PIP_EXTRA_INDEX_URL:-}" ] && [[ "$pip_config" != *index-url* ]]; then
+        echo "Error: no package index is configured, so pip would install the last" >&2
+        echo "cyborgdb-service release from public PyPI rather than a build of service" >&2
+        echo "main. Set PIP_INDEX_URL to the CodeArtifact cyborg-dev index, or set" >&2
+        echo "CYBORGDB_SPEC or CYBORGDB_SERVICE_BIN." >&2
+        exit 1
+    fi
     "$WORK/venv/bin/pip" install --quiet --disable-pip-version-check --pre cyborgdb-service
     fetch_spec "$WORK/venv/bin/cyborgdb-service"
     SPEC_BASE="$WORK"

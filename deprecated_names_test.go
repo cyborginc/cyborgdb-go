@@ -147,6 +147,27 @@ func TestVectorItemDocument(t *testing.T) {
 	}
 }
 
+func TestVectorItemSameDocumentAndContentsIsAccepted(t *testing.T) {
+	text := VectorItem{Id: "a", Vector: []float32{1, 0}, Document: String("é")}
+	text.SetContentsString("é")
+	raw := []byte("é")
+	bytes := VectorItem{Id: "b", Vector: []float32{1, 0}, Document: String("é")}
+	bytes.SetContents(Contents{Bytes: &raw})
+	body, err := sentUpsert(t, VectorItems{text, bytes})
+	if err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	for i, item := range body["items"].([]any) {
+		sent := item.(map[string]any)
+		if sent["document"] != "é" {
+			t.Errorf("item %d: sent %v, want document é", i, sent)
+		}
+		if _, old := sent["contents"]; old {
+			t.Errorf("item %d: sent contents: %v", i, sent)
+		}
+	}
+}
+
 func TestVectorItemDocumentAndContentsIsAnError(t *testing.T) {
 	item := VectorItem{Id: "a", Vector: []float32{1, 0}, Document: String("new")}
 	item.SetContentsString("old")

@@ -266,7 +266,9 @@ v0.19 renames indexes to collections, the index key to the encryption key, and
 an item's contents to its document. The old names still compile and behave as
 before, marked `// Deprecated:` so linters such as staticcheck flag them; they
 will be removed in a future release. Setting an old field together with its
-new one is a `*ValidationError` wrapping `ErrDocumentAndContents`.
+new one is a `*ValidationError` wrapping `ErrDocumentAndContents`, except that
+a `VectorItem` whose `Contents` and `Document` hold the same text is accepted,
+as in the Python and JavaScript SDKs.
 
 | Old name | New name |
 | --- | --- |

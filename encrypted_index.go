@@ -80,7 +80,8 @@ var (
 	// ErrDocumentAndContents is returned when a deprecated name is set
 	// together with its replacement: VectorItem's Contents with Document,
 	// BinaryUpsertParams' Contents with Documents, or QueryParams'
-	// QueryContents with QueryDocument. Set only the new one.
+	// QueryContents with QueryDocument. Set only the new one. A VectorItem
+	// whose Contents and Document hold the same text is accepted.
 	ErrDocumentAndContents = errors.New("the deprecated contents field is set together with its replacement document; set only the document")
 
 	// ErrUnsupportedUpsertType is returned when Upsert receives an unsupported input type.
@@ -269,7 +270,7 @@ func (e *Collection) GetIndexName() string { return e.collectionName }
 func (e *Collection) IsTrained(ctx context.Context) (bool, error) {
 	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return false, fmt.Errorf("failed to get index training status: %w", err)
+		return false, fmt.Errorf("failed to get collection training status: %w", err)
 	}
 	return resp.GetIsTrained(), nil
 }
@@ -307,7 +308,7 @@ func (e *Collection) IsTraining(ctx context.Context) (bool, error) {
 func (e *Collection) Dimension(ctx context.Context) (int32, error) {
 	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return 0, fmt.Errorf("failed to get index dimension: %w", err)
+		return 0, fmt.Errorf("failed to get collection dimension: %w", err)
 	}
 	return resp.GetDimension(), nil
 }
@@ -323,7 +324,7 @@ func (e *Collection) Dimension(ctx context.Context) (int32, error) {
 func (e *Collection) Metric(ctx context.Context) (string, error) {
 	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return "", fmt.Errorf("failed to get index metric: %w", err)
+		return "", fmt.Errorf("failed to get collection metric: %w", err)
 	}
 	return resp.GetMetric(), nil
 }
@@ -340,7 +341,7 @@ func (e *Collection) Metric(ctx context.Context) (string, error) {
 func (e *Collection) NLists(ctx context.Context) (int32, error) {
 	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return 0, fmt.Errorf("failed to get index n_lists: %w", err)
+		return 0, fmt.Errorf("failed to get collection n_lists: %w", err)
 	}
 	return resp.GetNLists(), nil
 }
@@ -358,7 +359,7 @@ func (e *Collection) NLists(ctx context.Context) (int32, error) {
 func (e *Collection) MetadataSchema(ctx context.Context) (map[string]MetadataFieldPolicy, error) {
 	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return nil, fmt.Errorf("failed to get index metadata_schema: %w", err)
+		return nil, fmt.Errorf("failed to get collection metadata_schema: %w", err)
 	}
 	schema := resp.GetMetadataSchema()
 	if schema == nil {
@@ -370,7 +371,7 @@ func (e *Collection) MetadataSchema(ctx context.Context) (map[string]MetadataFie
 // BM25 returns the BM25 scorer config the collection reports back — the K1/B tuning
 // parameters and the AnalyzerVersion — or nil when the collection has no full-text
 // field. BM25 is opt-in and derived: a collection with at least one FullText field
-// (see CreateIndexParams.TextFields) reports a config; one with none reports
+// (see CreateCollectionParams.TextFields) reports a config; one with none reports
 // nil. Mirrors the Python SDK's bm25 property.
 //
 // Each call queries the describe endpoint for live state.
@@ -384,7 +385,7 @@ func (e *Collection) MetadataSchema(ctx context.Context) (map[string]MetadataFie
 func (e *Collection) BM25(ctx context.Context) (*BM25Config, error) {
 	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return nil, fmt.Errorf("failed to get index bm25 config: %w", err)
+		return nil, fmt.Errorf("failed to get collection bm25 config: %w", err)
 	}
 	config, ok := resp.GetBm25Ok()
 	if !ok || config == nil {
@@ -408,10 +409,10 @@ func (e *Collection) BM25(ctx context.Context) (*BM25Config, error) {
 //   - *CollectionDescription: The collection's description; EmbeddingModel and BM25 are
 //     nil when the collection has none, and MetadataSchema is never nil
 //   - error: Any error encountered during the lookup
-func (e *Collection) Describe(ctx context.Context) (*IndexDescription, error) {
+func (e *Collection) Describe(ctx context.Context) (*CollectionDescription, error) {
 	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return nil, fmt.Errorf("failed to describe index: %w", err)
+		return nil, fmt.Errorf("failed to describe collection: %w", err)
 	}
 	return describeResponse(resp), nil
 }

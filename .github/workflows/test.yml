@@ -118,7 +118,7 @@ jobs:
           export-env: true
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_TOKEN }}
-          CYBORGDB_LICENSE_KEY: "op://CyborgDB/CyborgDB Dev/CYBORGDB_API_KEY"
+          CYBORGDB_LICENSE_KEY: "op://CyborgDB/CyborgDB Dev/CYBORGDB_API_KEY_STANDARD"
 
       # BYOK creds for the KMS registry slots written by the "Write KMS registry
       # config" step below (aws-kms-self-test / aws-secrets-self-test). export-env is

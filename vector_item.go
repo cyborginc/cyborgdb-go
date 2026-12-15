@@ -88,6 +88,17 @@ type NullableContents struct {
 // Get returns the contents, nil when unset or null.
 func (v NullableContents) Get() *Contents { return v.value }
 
+// holds reports whether the contents are exactly text: a String equal to it,
+// or Bytes equal to its UTF-8 encoding. Null, empty or invalid contents never
+// match.
+func (v NullableContents) holds(text string) bool {
+	if v.value == nil {
+		return false
+	}
+	got, ok, err := v.value.text()
+	return err == nil && ok && got == text
+}
+
 // Set sets the contents; nil means an explicit null.
 func (v *NullableContents) Set(val *Contents) { v.value = val; v.isSet = true }
 
@@ -300,12 +311,14 @@ func (o *VectorItem) UnmarshalJSON(data []byte) error {
 }
 
 // toWire converts the item to the generated request model, its text sent as
-// the document. It fails with ErrDocumentAndContents when both are set and
-// with ErrDocumentNotUTF8 for text that is not valid UTF-8.
+// the document. Document and Contents may both be set when they hold the same
+// text, as in the py and js SDKs; different text fails with
+// ErrDocumentAndContents. Text that is not valid UTF-8 fails with
+// ErrDocumentNotUTF8.
 func (o VectorItem) toWire() (internal.VectorItem, error) {
 	wire := internal.VectorItem{Id: o.Id, Vector: o.Vector, Metadata: o.Metadata}
 	if o.Document != nil {
-		if o.Contents.IsSet() {
+		if o.Contents.IsSet() && !o.Contents.holds(*o.Document) {
 			return wire, ErrDocumentAndContents
 		}
 		if !utf8.ValidString(*o.Document) {
