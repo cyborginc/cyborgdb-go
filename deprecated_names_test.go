@@ -178,6 +178,22 @@ func TestVectorItemDocumentAndContentsIsAnError(t *testing.T) {
 	}
 }
 
+func TestVectorItemDocumentWithNullContentsIsAccepted(t *testing.T) {
+	item := VectorItem{Id: "a", Vector: []float32{1, 0}, Document: String("text")}
+	item.SetContentsNil()
+	body, err := sentUpsert(t, VectorItems{item})
+	if err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	sent := body["items"].([]any)[0].(map[string]any)
+	if sent["document"] != "text" {
+		t.Errorf("sent item = %v, want document text", sent)
+	}
+	if _, old := sent["contents"]; old {
+		t.Errorf("sent item carries contents: %v", sent)
+	}
+}
+
 func TestVectorItemDocumentMustBeUTF8(t *testing.T) {
 	item := VectorItem{Id: "a", Vector: []float32{1, 0}, Document: String(string([]byte{0xff}))}
 	_, err := sentUpsert(t, VectorItems{item})

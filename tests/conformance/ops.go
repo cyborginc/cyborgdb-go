@@ -332,7 +332,11 @@ func jsonItems(items []params) cyborgdb.VectorItems {
 				}
 			case "contents": // the protocol's name for the document
 				if isNull(x) {
-					break // no document is the same as a null one
+					// Leave Document unset: the service decodes an absent document and
+					// document: null to the same nil, so no document is the same as a
+					// null one. Document has no explicit-null form; only the deprecated
+					// SetContentsNil sends document: null.
+					break
 				}
 				var s string
 				if json.Unmarshal(x, &s) != nil {

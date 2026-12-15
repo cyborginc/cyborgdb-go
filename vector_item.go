@@ -318,7 +318,9 @@ func (o *VectorItem) UnmarshalJSON(data []byte) error {
 func (o VectorItem) toWire() (internal.VectorItem, error) {
 	wire := internal.VectorItem{Id: o.Id, Vector: o.Vector, Metadata: o.Metadata}
 	if o.Document != nil {
-		if o.Contents.IsSet() && !o.Contents.holds(*o.Document) {
+		// A null contents carries no text, so it cannot disagree with the
+		// document; the service likewise treats a null contents as absent.
+		if c := o.Contents.Get(); c != nil && !o.Contents.holds(*o.Document) {
 			return wire, ErrDocumentAndContents
 		}
 		if !utf8.ValidString(*o.Document) {

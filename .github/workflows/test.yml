@@ -11,7 +11,7 @@ on:
 jobs:
   # The committed client must be what update-openapi-client.sh generates from
   # the newest cyborgdb-service on CodeArtifact cyborg-dev, whose dev builds
-  # follow the service\'s main branch: regenerate and fail on any change,
+  # follow the service's main branch: regenerate and fail on any change,
   # including a file added or removed. A service change to the contract fails
   # this until the client is regenerated.
   generated:
