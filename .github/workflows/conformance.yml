@@ -145,8 +145,7 @@ jobs:
           PIP_INDEX_URL: ${{ steps.ca-url.outputs.pip-index-url }}
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          # The version the client was generated from.
-          pip install "cyborgdb-service[embeddings,kms-aws]==$(tr -d '[:space:]' < .cyborgdb-service-version)"
+          pip install "cyborgdb-service[embeddings,kms-aws]" --pre
 
       # The runner starts and stops the service itself (--service); the service inherits
       # this step's env, so the KMS registry and BYOK credentials reach it.
