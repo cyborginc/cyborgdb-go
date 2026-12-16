@@ -9,16 +9,14 @@ import (
 	"testing"
 )
 
-// trainingStatusBody includes the worker and queue internals the service
-// reports alongside the two documented fields.
+// trainingStatusBody includes a field the contract does not document, which
+// must not reach the caller.
 const trainingStatusBody = `{
-	"training_indexes": ["a", "b"],
-	"retrain_threshold": 10000,
+	"training_collections": ["a", "b"],
 	"currently_training": "a",
-	"queued_indexes": ["b"],
+	"queued_collections": ["b"],
 	"worker_running": true,
-	"worker_pid": 1234,
-	"global_training": {"x": 1}
+	"worker_pid": 1234
 }`
 
 func TestGetTrainingStatusMapsFields(t *testing.T) {
@@ -32,16 +30,23 @@ func TestGetTrainingStatusMapsFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetTrainingStatus: %v", err)
 	}
-	if !reflect.DeepEqual(status.TrainingIndexes, []string{"a", "b"}) || status.RetrainThreshold != 10000 {
-		t.Errorf("status = %+v, want [a b] and 10000", status)
+	want := &TrainingStatus{
+		TrainingCollections: []string{"a", "b"},
+		QueuedCollections:   []string{"b"},
+		CurrentlyTraining:   "a",
+		WorkerRunning:       true,
+		TrainingIndexes:     []string{"a", "b"},
 	}
-	if rec.Method != http.MethodGet || rec.Path != "/v1/indexes/training-status" {
-		t.Errorf("request = %s %s, want GET /v1/indexes/training-status", rec.Method, rec.Path)
+	if !reflect.DeepEqual(status, want) {
+		t.Errorf("status = %+v, want %+v", status, want)
+	}
+	if rec.Method != http.MethodGet || rec.Path != "/v1/collections/training-status" {
+		t.Errorf("request = %s %s, want GET /v1/collections/training-status", rec.Method, rec.Path)
 	}
 }
 
-// TestGetTrainingStatusLeavesOutServiceInternals: only the two documented
-// fields reach the caller.
+// TestGetTrainingStatusLeavesOutServiceInternals: only the documented fields,
+// plus the deprecated training_indexes, reach the caller.
 func TestGetTrainingStatusLeavesOutServiceInternals(t *testing.T) {
 	srv, _ := recordServer(t, 200, trainingStatusBody)
 	client, err := NewClient(srv.URL, "test-key")
@@ -59,13 +64,13 @@ func TestGetTrainingStatusLeavesOutServiceInternals(t *testing.T) {
 	}
 	var keys map[string]interface{}
 	_ = json.Unmarshal(raw, &keys)
-	if got, want := sortedKeys(keys), []string{"retrain_threshold", "training_indexes"}; !reflect.DeepEqual(got, want) {
+	if got, want := sortedKeys(keys), []string{"currently_training", "queued_collections", "training_collections", "training_indexes", "worker_running"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("serialized keys = %v, want %v", got, want)
 	}
 }
 
 func TestGetTrainingStatusEmptyIsNotNil(t *testing.T) {
-	srv, _ := recordServer(t, 200, `{"training_indexes": [], "retrain_threshold": 10000}`)
+	srv, _ := recordServer(t, 200, `{"training_collections": [], "queued_collections": [], "currently_training": null, "worker_running": false}`)
 	client, err := NewClient(srv.URL, "test-key")
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
@@ -75,8 +80,17 @@ func TestGetTrainingStatusEmptyIsNotNil(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetTrainingStatus: %v", err)
 	}
-	if status.TrainingIndexes == nil || len(status.TrainingIndexes) != 0 {
-		t.Errorf("TrainingIndexes = %v, want empty non-nil slice", status.TrainingIndexes)
+	for name, got := range map[string][]string{
+		"TrainingCollections": status.TrainingCollections,
+		"QueuedCollections":   status.QueuedCollections,
+		"TrainingIndexes":     status.TrainingIndexes,
+	} {
+		if got == nil || len(got) != 0 {
+			t.Errorf("%s = %v, want empty non-nil slice", name, got)
+		}
+	}
+	if status.CurrentlyTraining != "" {
+		t.Errorf("CurrentlyTraining = %q, want \"\"", status.CurrentlyTraining)
 	}
 }
 
@@ -88,8 +102,8 @@ func TestIsTrainingUsesTrainingStatus(t *testing.T) {
 	}
 
 	for name, want := range map[string]bool{"a": true, "c": false} {
-		index := &EncryptedIndex{indexName: name, client: client.internal}
-		got, err := index.IsTraining(context.Background())
+		collection := &Collection{collectionName: name, client: client.internal}
+		got, err := collection.IsTraining(context.Background())
 		if err != nil {
 			t.Fatalf("IsTraining(%s): %v", name, err)
 		}

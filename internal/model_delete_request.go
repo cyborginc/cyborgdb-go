@@ -11,20 +11,20 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
 // checks if the DeleteRequest type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &DeleteRequest{}
 
-// DeleteRequest Request model for deleting vectors from the encrypted index.
+// DeleteRequest Request model for deleting vectors from the encrypted collection.
 type DeleteRequest struct {
-	// ID name
-	IndexName string `json:"index_name" validate:"regexp=^[A-Za-z0-9._-]+$"`
-	// 32-byte encryption key as hex string.  Required for SDK-supplied indexes; must be omitted for KMS-backed indexes (the service resolves the KEK via the index's KMSBlob).
-	IndexKey NullableString `json:"index_key,omitempty"`
+	// Name of the collection. Required (or its deprecated alias `index_name`).
+	CollectionName *string `json:"collection_name,omitempty" validate:"regexp=^[A-Za-z0-9._-]+$"`
+	// 32-byte encryption key as hex string.  Required for collections created with an encryption key; must be omitted for KMS-backed collections (the service resolves the KEK via the collection's KMS envelope).
+	EncryptionKey NullableString `json:"encryption_key,omitempty"`
 	// List of vector item IDs to be deleted.
 	Ids []string `json:"ids"`
 }
@@ -35,9 +35,8 @@ type _DeleteRequest DeleteRequest
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewDeleteRequest(indexName string, ids []string) *DeleteRequest {
+func NewDeleteRequest(ids []string) *DeleteRequest {
 	this := DeleteRequest{}
-	this.IndexName = indexName
 	this.Ids = ids
 	return &this
 }
@@ -50,70 +49,79 @@ func NewDeleteRequestWithDefaults() *DeleteRequest {
 	return &this
 }
 
-// GetIndexName returns the IndexName field value
-func (o *DeleteRequest) GetIndexName() string {
-	if o == nil {
+// GetCollectionName returns the CollectionName field value if set, zero value otherwise.
+func (o *DeleteRequest) GetCollectionName() string {
+	if o == nil || IsNil(o.CollectionName) {
 		var ret string
 		return ret
 	}
-
-	return o.IndexName
+	return *o.CollectionName
 }
 
-// GetIndexNameOk returns a tuple with the IndexName field value
+// GetCollectionNameOk returns a tuple with the CollectionName field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *DeleteRequest) GetIndexNameOk() (*string, bool) {
-	if o == nil {
+func (o *DeleteRequest) GetCollectionNameOk() (*string, bool) {
+	if o == nil || IsNil(o.CollectionName) {
 		return nil, false
 	}
-	return &o.IndexName, true
+	return o.CollectionName, true
 }
 
-// SetIndexName sets field value
-func (o *DeleteRequest) SetIndexName(v string) {
-	o.IndexName = v
-}
-
-// GetIndexKey returns the IndexKey field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *DeleteRequest) GetIndexKey() string {
-	if o == nil || IsNil(o.IndexKey.Get()) {
-		var ret string
-		return ret
-	}
-	return *o.IndexKey.Get()
-}
-
-// GetIndexKeyOk returns a tuple with the IndexKey field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-// NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *DeleteRequest) GetIndexKeyOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return o.IndexKey.Get(), o.IndexKey.IsSet()
-}
-
-// HasIndexKey returns a boolean if a field has been set.
-func (o *DeleteRequest) HasIndexKey() bool {
-	if o != nil && o.IndexKey.IsSet() {
+// HasCollectionName returns a boolean if a field has been set.
+func (o *DeleteRequest) HasCollectionName() bool {
+	if o != nil && !IsNil(o.CollectionName) {
 		return true
 	}
 
 	return false
 }
 
-// SetIndexKey gets a reference to the given NullableString and assigns it to the IndexKey field.
-func (o *DeleteRequest) SetIndexKey(v string) {
-	o.IndexKey.Set(&v)
-}
-// SetIndexKeyNil sets the value for IndexKey to be an explicit nil
-func (o *DeleteRequest) SetIndexKeyNil() {
-	o.IndexKey.Set(nil)
+// SetCollectionName gets a reference to the given string and assigns it to the CollectionName field.
+func (o *DeleteRequest) SetCollectionName(v string) {
+	o.CollectionName = &v
 }
 
-// UnsetIndexKey ensures that no value is present for IndexKey, not even an explicit nil
-func (o *DeleteRequest) UnsetIndexKey() {
-	o.IndexKey.Unset()
+// GetEncryptionKey returns the EncryptionKey field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *DeleteRequest) GetEncryptionKey() string {
+	if o == nil || IsNil(o.EncryptionKey.Get()) {
+		var ret string
+		return ret
+	}
+	return *o.EncryptionKey.Get()
+}
+
+// GetEncryptionKeyOk returns a tuple with the EncryptionKey field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *DeleteRequest) GetEncryptionKeyOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.EncryptionKey.Get(), o.EncryptionKey.IsSet()
+}
+
+// HasEncryptionKey returns a boolean if a field has been set.
+func (o *DeleteRequest) HasEncryptionKey() bool {
+	if o != nil && o.EncryptionKey.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetEncryptionKey gets a reference to the given NullableString and assigns it to the EncryptionKey field.
+func (o *DeleteRequest) SetEncryptionKey(v string) {
+	o.EncryptionKey.Set(&v)
+}
+
+// SetEncryptionKeyNil sets the value for EncryptionKey to be an explicit nil
+func (o *DeleteRequest) SetEncryptionKeyNil() {
+	o.EncryptionKey.Set(nil)
+}
+
+// UnsetEncryptionKey ensures that no value is present for EncryptionKey, not even an explicit nil
+func (o *DeleteRequest) UnsetEncryptionKey() {
+	o.EncryptionKey.Unset()
 }
 
 // GetIds returns the Ids field value
@@ -141,7 +149,7 @@ func (o *DeleteRequest) SetIds(v []string) {
 }
 
 func (o DeleteRequest) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -150,9 +158,11 @@ func (o DeleteRequest) MarshalJSON() ([]byte, error) {
 
 func (o DeleteRequest) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	toSerialize["index_name"] = o.IndexName
-	if o.IndexKey.IsSet() {
-		toSerialize["index_key"] = o.IndexKey.Get()
+	if !IsNil(o.CollectionName) {
+		toSerialize["collection_name"] = o.CollectionName
+	}
+	if o.EncryptionKey.IsSet() {
+		toSerialize["encryption_key"] = o.EncryptionKey.Get()
 	}
 	toSerialize["ids"] = o.Ids
 	return toSerialize, nil
@@ -163,7 +173,6 @@ func (o *DeleteRequest) UnmarshalJSON(data []byte) (err error) {
 	// by unmarshalling the object into a generic map with string keys and checking
 	// that every required field exists as a key in the generic map.
 	requiredProperties := []string{
-		"index_name",
 		"ids",
 	}
 
@@ -172,10 +181,10 @@ func (o *DeleteRequest) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -184,7 +193,7 @@ func (o *DeleteRequest) UnmarshalJSON(data []byte) (err error) {
 	varDeleteRequest := _DeleteRequest{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varDeleteRequest)
 
 	if err != nil {
@@ -231,5 +240,3 @@ func (v *NullableDeleteRequest) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

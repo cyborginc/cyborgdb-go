@@ -11,23 +11,23 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
 // checks if the VectorItem type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &VectorItem{}
 
-// VectorItem Represents a vectorized item for storage in the encrypted index.
+// VectorItem Represents a vectorized item for storage in the encrypted collection.
 type VectorItem struct {
 	// Unique identifier for the vector item.
 	Id string `json:"id"`
-	// The vector representation of the item.
+	// The vector representation of the item. Required unless the item has a non-empty `document` and the collection has an `embedding_model`, in which case the service embeds the `document`. An item with both keeps its `vector`.
 	Vector []float32 `json:"vector,omitempty"`
-	// Text or associated content stored with the vector. Transported as a JSON string, so it must be valid UTF-8.
-	Contents NullableString `json:"contents,omitempty"`
-	// Arbitrary JSON object stored alongside the vector. Schemaless — the index's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.
+	// The item's text, stored and returned with it. On a collection created with an `embedding_model`, an item sent without a `vector` is embedded by the service from its `document`; on a collection without one, every item needs a `vector`. Transported as a JSON string, so it must be valid UTF-8.
+	Document NullableString `json:"document,omitempty"`
+	// Arbitrary JSON object stored alongside the vector. Schemaless — the collection's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 }
 
@@ -108,46 +108,47 @@ func (o *VectorItem) SetVector(v []float32) {
 	o.Vector = v
 }
 
-// GetContents returns the Contents field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *VectorItem) GetContents() string {
-	if o == nil || IsNil(o.Contents.Get()) {
+// GetDocument returns the Document field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *VectorItem) GetDocument() string {
+	if o == nil || IsNil(o.Document.Get()) {
 		var ret string
 		return ret
 	}
-	return *o.Contents.Get()
+	return *o.Document.Get()
 }
 
-// GetContentsOk returns a tuple with the Contents field value if set, nil otherwise
+// GetDocumentOk returns a tuple with the Document field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *VectorItem) GetContentsOk() (*string, bool) {
+func (o *VectorItem) GetDocumentOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return o.Contents.Get(), o.Contents.IsSet()
+	return o.Document.Get(), o.Document.IsSet()
 }
 
-// HasContents returns a boolean if a field has been set.
-func (o *VectorItem) HasContents() bool {
-	if o != nil && o.Contents.IsSet() {
+// HasDocument returns a boolean if a field has been set.
+func (o *VectorItem) HasDocument() bool {
+	if o != nil && o.Document.IsSet() {
 		return true
 	}
 
 	return false
 }
 
-// SetContents gets a reference to the given NullableString and assigns it to the Contents field.
-func (o *VectorItem) SetContents(v string) {
-	o.Contents.Set(&v)
-}
-// SetContentsNil sets the value for Contents to be an explicit nil
-func (o *VectorItem) SetContentsNil() {
-	o.Contents.Set(nil)
+// SetDocument gets a reference to the given NullableString and assigns it to the Document field.
+func (o *VectorItem) SetDocument(v string) {
+	o.Document.Set(&v)
 }
 
-// UnsetContents ensures that no value is present for Contents, not even an explicit nil
-func (o *VectorItem) UnsetContents() {
-	o.Contents.Unset()
+// SetDocumentNil sets the value for Document to be an explicit nil
+func (o *VectorItem) SetDocumentNil() {
+	o.Document.Set(nil)
+}
+
+// UnsetDocument ensures that no value is present for Document, not even an explicit nil
+func (o *VectorItem) UnsetDocument() {
+	o.Document.Unset()
 }
 
 // GetMetadata returns the Metadata field value if set, zero value otherwise (both if not set or set to explicit null).
@@ -184,7 +185,7 @@ func (o *VectorItem) SetMetadata(v map[string]interface{}) {
 }
 
 func (o VectorItem) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -197,8 +198,8 @@ func (o VectorItem) ToMap() (map[string]interface{}, error) {
 	if o.Vector != nil {
 		toSerialize["vector"] = o.Vector
 	}
-	if o.Contents.IsSet() {
-		toSerialize["contents"] = o.Contents.Get()
+	if o.Document.IsSet() {
+		toSerialize["document"] = o.Document.Get()
 	}
 	if o.Metadata != nil {
 		toSerialize["metadata"] = o.Metadata
@@ -219,10 +220,10 @@ func (o *VectorItem) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -231,7 +232,7 @@ func (o *VectorItem) UnmarshalJSON(data []byte) (err error) {
 	varVectorItem := _VectorItem{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varVectorItem)
 
 	if err != nil {
@@ -278,5 +279,3 @@ func (v *NullableVectorItem) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

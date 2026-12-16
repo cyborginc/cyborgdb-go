@@ -153,7 +153,7 @@ func TestCoerceMapDatetimesPreservesNilAndInput(t *testing.T) {
 
 // captureIndex returns an index wired to a test server that records the
 // request body and answers with respBody.
-func captureIndex(t *testing.T, respBody string) (*EncryptedIndex, *map[string]any) {
+func captureIndex(t *testing.T, respBody string) (*Collection, *map[string]any) {
 	t.Helper()
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -167,7 +167,7 @@ func captureIndex(t *testing.T, respBody string) (*EncryptedIndex, *map[string]a
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	return &EncryptedIndex{indexName: "idx", client: client.internal}, &body
+	return &Collection{collectionName: "idx", client: client.internal}, &body
 }
 
 var wantMs = float64(testTimeMs) // JSON decodes numbers as float64

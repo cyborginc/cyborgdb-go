@@ -9,12 +9,13 @@ import (
 	"github.com/cyborginc/cyborgdb-go/internal"
 )
 
-// The contract carries a vector's contents as a plain UTF-8 string. Earlier
-// releases exposed them as Contents, a bytes-or-string value, through a
-// VectorItem that was the generated model itself. VectorItem is now a
-// hand-written type with that same surface, converted to the generated wire
-// model when upserted, so code written against those releases compiles and
-// behaves as before while the wire stays a string.
+// The contract carries a vector's text as a plain UTF-8 string, its document.
+// Earlier releases called it contents and exposed it as Contents, a
+// bytes-or-string value, through a VectorItem that was the generated model
+// itself. VectorItem is now a hand-written type with Document for the text and
+// that same Contents surface kept as a deprecated alternative, converted to the
+// generated wire model when upserted, so code written against those releases
+// compiles and behaves as before.
 
 // errContentsNotString and errVectorItemNoID word decode failures as the
 // generated models did.
@@ -27,6 +28,8 @@ var (
 // or Bytes. For text, item.SetContentsString(s) is the shorthand. Either way it
 // must be valid UTF-8: Bytes are sent as their text, not base64. With neither
 // set, the contents are null.
+//
+// Deprecated: Set VectorItem.Document instead.
 type Contents struct {
 	Bytes  *[]byte
 	String *string
@@ -64,7 +67,7 @@ func (src Contents) text() (text string, ok bool, err error) {
 	switch {
 	case src.Bytes != nil:
 		if !utf8.Valid(*src.Bytes) {
-			return "", false, ErrContentsNotUTF8
+			return "", false, ErrDocumentNotUTF8
 		}
 		return string(*src.Bytes), true, nil
 	case src.String != nil:
@@ -75,6 +78,8 @@ func (src Contents) text() (text string, ok bool, err error) {
 
 // NullableContents is the Contents field of a VectorItem: unset (omitted),
 // set to nil (null), or set to a value.
+//
+// Deprecated: Set VectorItem.Document instead.
 type NullableContents struct {
 	value *Contents
 	isSet bool
@@ -82,6 +87,17 @@ type NullableContents struct {
 
 // Get returns the contents, nil when unset or null.
 func (v NullableContents) Get() *Contents { return v.value }
+
+// holds reports whether the contents are exactly text: a String equal to it,
+// or Bytes equal to its UTF-8 encoding. Null, empty or invalid contents never
+// match.
+func (v NullableContents) holds(text string) bool {
+	if v.value == nil {
+		return false
+	}
+	got, ok, err := v.value.text()
+	return err == nil && ok && got == text
+}
 
 // Set sets the contents; nil means an explicit null.
 func (v *NullableContents) Set(val *Contents) { v.value = val; v.isSet = true }
@@ -107,11 +123,19 @@ func (v *NullableContents) UnmarshalJSON(src []byte) error {
 }
 
 // VectorItem represents a single vector with ID, vector data, and optional
-// metadata. time.Time values in Metadata are sent as epoch milliseconds; see
-// the package documentation on datetimes.
+// text and metadata. time.Time values in Metadata are sent as epoch
+// milliseconds; see the package documentation on datetimes.
 type VectorItem struct {
-	Id       string                 `json:"id"`
-	Vector   []float32              `json:"vector,omitempty"`
+	Id     string    `json:"id"`
+	Vector []float32 `json:"vector,omitempty"`
+	// Document is the item's text, stored and returned with it. It must be
+	// valid UTF-8. On a collection with an embedding model, an item without a
+	// Vector is embedded from its Document.
+	Document *string `json:"document,omitempty"`
+	// Contents is the deprecated form of Document. Setting both is an error
+	// at upsert.
+	//
+	// Deprecated: Use Document.
 	Contents NullableContents       `json:"contents,omitempty"`
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 }
@@ -158,7 +182,23 @@ func (o *VectorItem) HasVector() bool { return o != nil && o.Vector != nil }
 // SetVector sets the Vector field value.
 func (o *VectorItem) SetVector(v []float32) { o.Vector = v }
 
+// GetDocument returns the Document field value, "" if not set.
+func (o *VectorItem) GetDocument() string {
+	if o == nil || o.Document == nil {
+		return ""
+	}
+	return *o.Document
+}
+
+// HasDocument reports whether Document is set.
+func (o *VectorItem) HasDocument() bool { return o != nil && o.Document != nil }
+
+// SetDocument sets the Document field value.
+func (o *VectorItem) SetDocument(v string) { o.Document = &v }
+
 // GetContents returns the contents, or the zero Contents when unset or null.
+//
+// Deprecated: Use GetDocument.
 func (o *VectorItem) GetContents() Contents {
 	if o == nil || o.Contents.Get() == nil {
 		return Contents{}
@@ -168,6 +208,8 @@ func (o *VectorItem) GetContents() Contents {
 
 // GetContentsOk returns the contents and whether they were set. An explicit
 // null returns nil, true.
+//
+// Deprecated: Use Document.
 func (o *VectorItem) GetContentsOk() (*Contents, bool) {
 	if o == nil {
 		return nil, false
@@ -176,18 +218,28 @@ func (o *VectorItem) GetContentsOk() (*Contents, bool) {
 }
 
 // HasContents reports whether the contents were set, including to null.
+//
+// Deprecated: Use Document.
 func (o *VectorItem) HasContents() bool { return o != nil && o.Contents.IsSet() }
 
 // SetContents sets the contents.
+//
+// Deprecated: Use Document.
 func (o *VectorItem) SetContents(v Contents) { o.Contents.Set(&v) }
 
 // SetContentsString sets the contents to a text string.
+//
+// Deprecated: Use Document.
 func (o *VectorItem) SetContentsString(s string) { o.SetContents(Contents{String: &s}) }
 
 // SetContentsNil sets the contents to an explicit null.
+//
+// Deprecated: Use Document.
 func (o *VectorItem) SetContentsNil() { o.Contents.Set(nil) }
 
 // UnsetContents clears the contents so they are omitted.
+//
+// Deprecated: Use Document.
 func (o *VectorItem) UnsetContents() { o.Contents.Unset() }
 
 // GetMetadata returns the Metadata field value, nil if not set.
@@ -228,6 +280,9 @@ func (o VectorItem) ToMap() (map[string]interface{}, error) {
 	if o.Vector != nil {
 		toSerialize["vector"] = o.Vector
 	}
+	if o.Document != nil {
+		toSerialize["document"] = *o.Document
+	}
 	if o.Contents.IsSet() {
 		toSerialize["contents"] = o.Contents.Get()
 	}
@@ -255,16 +310,31 @@ func (o *VectorItem) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// toWire converts the item to the generated request model, contents as their
-// UTF-8 text. It fails with ErrContentsNotUTF8 for invalid Bytes.
+// toWire converts the item to the generated request model, its text sent as
+// the document. Document and Contents may both be set when they hold the same
+// text, as in the py and js SDKs; different text fails with
+// ErrDocumentAndContents. Text that is not valid UTF-8 fails with
+// ErrDocumentNotUTF8.
 func (o VectorItem) toWire() (internal.VectorItem, error) {
 	wire := internal.VectorItem{Id: o.Id, Vector: o.Vector, Metadata: o.Metadata}
+	if o.Document != nil {
+		// A null contents carries no text, so it cannot disagree with the
+		// document; the service likewise treats a null contents as absent.
+		if c := o.Contents.Get(); c != nil && !o.Contents.holds(*o.Document) {
+			return wire, ErrDocumentAndContents
+		}
+		if !utf8.ValidString(*o.Document) {
+			return wire, ErrDocumentNotUTF8
+		}
+		wire.SetDocument(*o.Document)
+		return wire, nil
+	}
 	if !o.Contents.IsSet() {
 		return wire, nil
 	}
 	c := o.Contents.Get()
 	if c == nil {
-		wire.SetContentsNil()
+		wire.SetDocumentNil()
 		return wire, nil
 	}
 	text, ok, err := c.text()
@@ -272,9 +342,9 @@ func (o VectorItem) toWire() (internal.VectorItem, error) {
 	case err != nil:
 		return wire, err
 	case ok:
-		wire.SetContents(text)
+		wire.SetDocument(text)
 	default:
-		wire.SetContentsNil()
+		wire.SetDocumentNil()
 	}
 	return wire, nil
 }

@@ -25,10 +25,10 @@ const (
 // Global test state
 var (
 	testClient     *cyborgdb.Client
-	testIndex      *cyborgdb.EncryptedIndex
+	testIndex      *cyborgdb.Collection
 	testIndexName  string
 	testIndexKey   []byte
-	embeddingIndex *cyborgdb.EncryptedIndex
+	embeddingIndex *cyborgdb.Collection
 	embeddingName  string
 	embeddingKey   []byte
 	testVectors    [][]float32
@@ -50,10 +50,10 @@ func initAPIContractTestData() {
 func cleanupAPIContractTests() {
 	ctx := context.Background()
 	if testIndex != nil {
-		_ = testIndex.DeleteIndex(ctx)
+		_ = testIndex.DeleteCollection(ctx)
 	}
 	if embeddingIndex != nil {
-		_ = embeddingIndex.DeleteIndex(ctx)
+		_ = embeddingIndex.DeleteCollection(ctx)
 	}
 }
 
@@ -79,8 +79,8 @@ func TestModuleExports(t *testing.T) {
 		// Verify key types are exported
 		// Verify exported types exist and have expected kinds
 		var client *cyborgdb.Client
-		var index *cyborgdb.EncryptedIndex
-		var params *cyborgdb.CreateIndexParams
+		var index *cyborgdb.Collection
+		var params *cyborgdb.CreateCollectionParams
 		var queryParams cyborgdb.QueryParams
 		var item cyborgdb.VectorItem
 
@@ -232,13 +232,13 @@ func TestClientGetHealth(t *testing.T) {
 	})
 }
 
-// Test 05: Client.ListIndexes()
+// Test 05: Client.ListCollections()
 func TestClientListIndexes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
 
 	t.Run("ReturnArrayOfIndexNames", func(t *testing.T) {
-		indexes, err := testClient.ListIndexes(ctx)
+		indexes, err := testClient.ListCollections(ctx)
 		if err != nil {
 			t.Fatalf("ListIndexes failed: %v", err)
 		}
@@ -256,7 +256,7 @@ func TestClientListIndexes(t *testing.T) {
 
 	t.Run("ListIndexesNoArguments", func(t *testing.T) {
 		// ListIndexes should only take context (compile-time check)
-		indexes, err := testClient.ListIndexes(ctx)
+		indexes, err := testClient.ListCollections(ctx)
 		if err != nil {
 			t.Fatalf("ListIndexes failed: %v", err)
 		}
@@ -266,7 +266,7 @@ func TestClientListIndexes(t *testing.T) {
 	})
 }
 
-// Test 07: Client.CreateIndex()
+// Test 07: Client.CreateCollection()
 func TestClientCreateIndex(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
@@ -277,21 +277,21 @@ func TestClientCreateIndex(t *testing.T) {
 		dim := int32(dimension)
 		metric := "cosine"
 
-		params := &cyborgdb.CreateIndexParams{
-			IndexName: tempName,
-			IndexKey:  tempKey,
-			Dimension: &dim,
-			Metric:    &metric,
+		params := &cyborgdb.CreateCollectionParams{
+			CollectionName: tempName,
+			EncryptionKey:  tempKey,
+			Dimension:      &dim,
+			Metric:         &metric,
 		}
 
-		index, err := testClient.CreateIndex(ctx, params)
+		index, err := testClient.CreateCollection(ctx, params)
 		if err != nil {
 			t.Fatalf("Failed to create DiskIVF index: %v", err)
 		}
-		defer func() { _ = index.DeleteIndex(ctx) }()
+		defer func() { _ = index.DeleteCollection(ctx) }()
 
-		if index.GetIndexName() != tempName {
-			t.Errorf("Expected index name %s, got %s", tempName, index.GetIndexName())
+		if index.GetCollectionName() != tempName {
+			t.Errorf("Expected index name %s, got %s", tempName, index.GetCollectionName())
 		}
 
 		time.Sleep(1 * time.Second)
@@ -300,14 +300,14 @@ func TestClientCreateIndex(t *testing.T) {
 	t.Run("CreateIndexWithEmbeddingModel", func(t *testing.T) {
 		embeddingModel := "all-MiniLM-L6-v2"
 		dim := int32(384) // 384 = dimension of all-MiniLM-L6-v2
-		params := &cyborgdb.CreateIndexParams{
-			IndexName:      embeddingName,
-			IndexKey:       embeddingKey,
+		params := &cyborgdb.CreateCollectionParams{
+			CollectionName: embeddingName,
+			EncryptionKey:  embeddingKey,
 			EmbeddingModel: &embeddingModel,
 			Dimension:      &dim,
 		}
 
-		index, err := testClient.CreateIndex(ctx, params)
+		index, err := testClient.CreateCollection(ctx, params)
 		if err != nil {
 			t.Fatalf("Failed to create embedding index: %v", err)
 		}
@@ -321,19 +321,19 @@ func TestClientCreateIndex(t *testing.T) {
 		dupKey := generateRandomKey()
 		dim := int32(dimension)
 
-		params := &cyborgdb.CreateIndexParams{
-			IndexName: dupName,
-			IndexKey:  dupKey,
-			Dimension: &dim,
+		params := &cyborgdb.CreateCollectionParams{
+			CollectionName: dupName,
+			EncryptionKey:  dupKey,
+			Dimension:      &dim,
 		}
 
-		index, err := testClient.CreateIndex(ctx, params)
+		index, err := testClient.CreateCollection(ctx, params)
 		if err != nil {
 			t.Fatalf("Failed to create first index: %v", err)
 		}
-		defer func() { _ = index.DeleteIndex(ctx) }()
+		defer func() { _ = index.DeleteCollection(ctx) }()
 
-		_, err = testClient.CreateIndex(ctx, params)
+		_, err = testClient.CreateCollection(ctx, params)
 		if err == nil {
 			t.Error("Should reject duplicate index creation")
 		}
@@ -348,17 +348,17 @@ func TestClientCreateIndex(t *testing.T) {
 		tempKey := generateRandomKey()
 		dim := int32(dimension)
 
-		params := &cyborgdb.CreateIndexParams{
-			IndexName: tempName,
-			IndexKey:  tempKey,
-			Dimension: &dim,
+		params := &cyborgdb.CreateCollectionParams{
+			CollectionName: tempName,
+			EncryptionKey:  tempKey,
+			Dimension:      &dim,
 		}
 
-		index, err := testClient.CreateIndex(ctx, params)
+		index, err := testClient.CreateCollection(ctx, params)
 		if err != nil {
 			t.Fatalf("Failed to create index: %v", err)
 		}
-		defer func() { _ = index.DeleteIndex(ctx) }()
+		defer func() { _ = index.DeleteCollection(ctx) }()
 
 		time.Sleep(1 * time.Second)
 	})
@@ -369,18 +369,18 @@ func TestClientCreateIndex(t *testing.T) {
 		dim := int32(dimension)
 		precision := cyborgdb.StoragePrecisionFloat16
 
-		params := &cyborgdb.CreateIndexParams{
-			IndexName:        tempName,
-			IndexKey:         tempKey,
+		params := &cyborgdb.CreateCollectionParams{
+			CollectionName:   tempName,
+			EncryptionKey:    tempKey,
 			Dimension:        &dim,
 			StoragePrecision: &precision,
 		}
 
-		index, err := testClient.CreateIndex(ctx, params)
+		index, err := testClient.CreateCollection(ctx, params)
 		if err != nil {
 			t.Fatalf("Failed to create index with storage precision: %v", err)
 		}
-		defer func() { _ = index.DeleteIndex(ctx) }()
+		defer func() { _ = index.DeleteCollection(ctx) }()
 
 		time.Sleep(1 * time.Second)
 	})
@@ -389,14 +389,14 @@ func TestClientCreateIndex(t *testing.T) {
 		dim := int32(dimension)
 		metric := "cosine"
 
-		params := &cyborgdb.CreateIndexParams{
-			IndexName: testIndexName,
-			IndexKey:  testIndexKey,
-			Dimension: &dim,
-			Metric:    &metric,
+		params := &cyborgdb.CreateCollectionParams{
+			CollectionName: testIndexName,
+			EncryptionKey:  testIndexKey,
+			Dimension:      &dim,
+			Metric:         &metric,
 		}
 
-		index, err := testClient.CreateIndex(ctx, params)
+		index, err := testClient.CreateCollection(ctx, params)
 		if err != nil {
 			t.Fatalf("Failed to create main test index: %v", err)
 		}
@@ -405,7 +405,7 @@ func TestClientCreateIndex(t *testing.T) {
 		time.Sleep(2 * time.Second)
 
 		// Verify index was created
-		indexes, _ := testClient.ListIndexes(ctx)
+		indexes, _ := testClient.ListCollections(ctx)
 		found := false
 		for _, name := range indexes {
 			if name == testIndexName {
@@ -418,8 +418,8 @@ func TestClientCreateIndex(t *testing.T) {
 		}
 
 		// Verify index name
-		if index.GetIndexName() != testIndexName {
-			t.Errorf("Expected index name %s, got %s", testIndexName, index.GetIndexName())
+		if index.GetCollectionName() != testIndexName {
+			t.Errorf("Expected index name %s, got %s", testIndexName, index.GetCollectionName())
 		}
 	})
 }
@@ -427,7 +427,7 @@ func TestClientCreateIndex(t *testing.T) {
 // Test 08: EncryptedIndex Properties
 func TestEncryptedIndexProperties(t *testing.T) {
 	t.Run("ExposeIndexNameViaGetter", func(t *testing.T) {
-		name := testIndex.GetIndexName()
+		name := testIndex.GetCollectionName()
 		if name != testIndexName {
 			t.Errorf("Expected index name %s, got %s", testIndexName, name)
 		}
@@ -492,14 +492,14 @@ func jsonKeys(t *testing.T, v interface{}) []string {
 	return keys
 }
 
-// Test 08a: EncryptedIndex.Describe()
+// Test 08a: Collection.Describe()
 func TestEncryptedIndexDescribe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
 
 	t.Run("DescribeNoArguments", func(t *testing.T) {
 		// Describe should only take context (compile-time check)
-		var _ func(context.Context) (*cyborgdb.IndexDescription, error) = testIndex.Describe //nolint:staticcheck // QF1011: explicit type is the compile-time signature check
+		var _ func(context.Context) (*cyborgdb.CollectionDescription, error) = testIndex.Describe //nolint:staticcheck // QF1011: explicit type is the compile-time signature check
 	})
 
 	t.Run("ReturnExactDocumentedFields", func(t *testing.T) {
@@ -510,13 +510,13 @@ func TestEncryptedIndexDescribe(t *testing.T) {
 
 		// embedding_model is left out because testIndex has none; the
 		// embedding-model index below reports it.
-		want := []string{"bm25", "dimension", "index_name", "index_type", "metadata_schema", "metric", "n_lists", "storage_precision", "training_state"}
+		want := []string{"bm25", "collection_name", "dimension", "index_name", "index_type", "metadata_schema", "metric", "n_lists", "storage_precision", "training_state"}
 		if got := jsonKeys(t, described); !reflect.DeepEqual(got, want) {
 			t.Errorf("Describe keys = %v, want %v", got, want)
 		}
 
-		if described.IndexName != testIndexName {
-			t.Errorf("IndexName = %q, want %q", described.IndexName, testIndexName)
+		if described.CollectionName != testIndexName {
+			t.Errorf("CollectionName = %q, want %q", described.CollectionName, testIndexName)
 		}
 		if described.IndexType == "" {
 			t.Error("IndexType should not be empty")
@@ -566,7 +566,7 @@ func TestEncryptedIndexDescribe(t *testing.T) {
 	})
 }
 
-// Test 09: EncryptedIndex.IsTrained()
+// Test 09: Collection.IsTrained()
 func TestEncryptedIndexIsTrained(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
@@ -633,22 +633,18 @@ func TestClientGetTrainingStatus(t *testing.T) {
 			t.Fatalf("GetTrainingStatus failed: %v", err)
 		}
 
-		// Only the two documented fields; the service's worker and queue
-		// internals stay out.
-		want := []string{"retrain_threshold", "training_indexes"}
+		// The documented fields, plus the deprecated training_indexes.
+		want := []string{"currently_training", "queued_collections", "training_collections", "training_indexes", "worker_running"}
 		if got := jsonKeys(t, status); !reflect.DeepEqual(got, want) {
 			t.Errorf("GetTrainingStatus keys = %v, want %v", got, want)
 		}
-		if status.TrainingIndexes == nil {
-			t.Error("TrainingIndexes should not be nil")
+		if status.TrainingCollections == nil || status.QueuedCollections == nil {
+			t.Error("TrainingCollections and QueuedCollections should not be nil")
 		}
-		for _, name := range status.TrainingIndexes {
+		for _, name := range status.TrainingCollections {
 			if name == "" {
-				t.Error("Training index name should not be empty")
+				t.Error("Training collection name should not be empty")
 			}
-		}
-		if status.RetrainThreshold < 0 {
-			t.Errorf("RetrainThreshold = %d, want >= 0", status.RetrainThreshold)
 		}
 	})
 }
@@ -695,7 +691,7 @@ func TestClientListEmbeddingModels(t *testing.T) {
 	})
 }
 
-// Test 11: EncryptedIndex.Upsert()
+// Test 11: Collection.Upsert()
 func TestEncryptedIndexUpsert(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
@@ -758,7 +754,7 @@ func TestEncryptedIndexUpsert(t *testing.T) {
 				Metadata: map[string]interface{}{"type": "auto-embedded", "index": i},
 			}
 			// Set contents for auto-embedding
-			item.SetContentsString(sampleTexts[i])
+			item.SetDocument(sampleTexts[i])
 			items[i] = item
 			expectedIDs[id] = true
 		}
@@ -907,12 +903,12 @@ func TestEncryptedIndexUpsert(t *testing.T) {
 	})
 }
 
-// Test 12: EncryptedIndex.ListIDs()
+// Test 12: Collection.ListIDs()
 func TestEncryptedIndexListIDs(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
 
-	t.Run("ReturnObjectWithIDsArrayAndCount", func(t *testing.T) {
+	t.Run("ReturnObjectWithIDsArray", func(t *testing.T) {
 		result, err := testIndex.ListIDs(ctx)
 		if err != nil {
 			t.Fatalf("ListIDs failed: %v", err)
@@ -920,10 +916,6 @@ func TestEncryptedIndexListIDs(t *testing.T) {
 
 		if result.Ids == nil {
 			t.Fatal("IDs should not be nil")
-		}
-
-		if int(result.Count) != len(result.Ids) {
-			t.Errorf("Count %d doesn't match IDs length %d", result.Count, len(result.Ids))
 		}
 
 		for _, id := range result.Ids {
@@ -966,7 +958,7 @@ func TestEncryptedIndexListIDs(t *testing.T) {
 	})
 }
 
-// Test 12a: EncryptedIndex.GetNumVectors()
+// Test 12a: Collection.GetNumVectors()
 func TestEncryptedIndexGetNumVectors(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
@@ -988,7 +980,7 @@ func TestEncryptedIndexGetNumVectors(t *testing.T) {
 	})
 }
 
-// Test 13: EncryptedIndex.Get()
+// Test 13: Collection.Get()
 func TestEncryptedIndexGet(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
@@ -1062,7 +1054,7 @@ func TestEncryptedIndexGet(t *testing.T) {
 	})
 }
 
-// Test 14: EncryptedIndex.Query()
+// Test 14: Collection.Query()
 func TestEncryptedIndexQuery(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
@@ -1283,11 +1275,11 @@ func TestEncryptedIndexQuery(t *testing.T) {
 		}
 	})
 
-	t.Run("QueryWithTextContentsAutoEmbed", func(t *testing.T) {
+	t.Run("QueryWithTextDocumentAutoEmbed", func(t *testing.T) {
 		queryText := "test content for similarity search"
 		topK := int32(3)
 		params := cyborgdb.QueryParams{
-			QueryContents: &queryText,
+			QueryDocument: &queryText,
 			TopK:          topK,
 		}
 
@@ -1369,7 +1361,7 @@ func TestEncryptedIndexQuery(t *testing.T) {
 	})
 }
 
-// Test 15: EncryptedIndex.Query() Additional Patterns
+// Test 15: Collection.Query() Additional Patterns
 func TestEncryptedIndexQueryPatterns(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
@@ -1760,7 +1752,7 @@ func TestEncryptedIndexBinaryUpsertAndQuery(t *testing.T) {
 	})
 }
 
-// Test 16: EncryptedIndex.QueryMetadata()
+// Test 16: Collection.QueryMetadata()
 //
 // Contract coverage for the metadata-only read path. Mirrors the Python
 // api-contract check (tests/test_api_contract.py validates query_metadata's
@@ -1825,9 +1817,6 @@ func TestEncryptedIndexQueryMetadata(t *testing.T) {
 		if resp.Ids == nil {
 			t.Fatal("Ids should not be nil")
 		}
-		if int(resp.Count) != len(resp.Ids) {
-			t.Errorf("Count %d doesn't match Ids length %d", resp.Count, len(resp.Ids))
-		}
 		if len(resp.Results) != len(resp.Ids) {
 			t.Errorf("Results length %d doesn't match Ids length %d",
 				len(resp.Results), len(resp.Ids))
@@ -1848,16 +1837,16 @@ func TestEncryptedIndexQueryMetadata(t *testing.T) {
 		if err != nil {
 			t.Fatalf("QueryMetadata with empty filters failed: %v", err)
 		}
-		if int(resp.Count) != len(resp.Ids) {
-			t.Errorf("Count %d doesn't match Ids length %d", resp.Count, len(resp.Ids))
+		if len(resp.Results) != len(resp.Ids) {
+			t.Errorf("Results length %d doesn't match Ids length %d", len(resp.Results), len(resp.Ids))
 		}
-		if resp.Count == 0 {
-			t.Error("Empty filter should match the upserted items, got count 0")
+		if len(resp.Ids) == 0 {
+			t.Error("Empty filter should match the upserted items, got none")
 		}
 	})
 }
 
-// Test 17: EncryptedIndex.Train()
+// Test 17: Collection.Train()
 func TestEncryptedIndexTrain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
@@ -1905,7 +1894,7 @@ func TestEncryptedIndexTrain(t *testing.T) {
 	})
 }
 
-// Test 18: EncryptedIndex.Delete()
+// Test 18: Collection.Delete()
 func TestEncryptedIndexDelete(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
@@ -1976,32 +1965,32 @@ func TestEncryptedIndexDelete(t *testing.T) {
 	})
 }
 
-// Test 19: Client.LoadIndex()
+// Test 19: Client.LoadCollection()
 func TestClientLoadIndex(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
 
 	t.Run("LoadExistingIndex", func(t *testing.T) {
-		loaded, err := testClient.LoadIndex(ctx, testIndexName, testIndexKey)
+		loaded, err := testClient.LoadCollection(ctx, testIndexName, testIndexKey)
 		if err != nil {
 			t.Fatalf("LoadIndex failed: %v", err)
 		}
 
-		if loaded.GetIndexName() != testIndexName {
-			t.Errorf("Expected index name %s, got %s", testIndexName, loaded.GetIndexName())
+		if loaded.GetCollectionName() != testIndexName {
+			t.Errorf("Expected index name %s, got %s", testIndexName, loaded.GetCollectionName())
 		}
 	})
 
 	t.Run("FailWithWrongEncryptionKey", func(t *testing.T) {
 		wrongKey := generateRandomKey()
-		_, err := testClient.LoadIndex(ctx, testIndexName, wrongKey)
+		_, err := testClient.LoadCollection(ctx, testIndexName, wrongKey)
 		if err == nil {
 			t.Error("Should fail with wrong encryption key")
 		}
 	})
 
 	t.Run("FailWithNonExistentIndex", func(t *testing.T) {
-		_, err := testClient.LoadIndex(ctx, "non-existent-index", generateRandomKey())
+		_, err := testClient.LoadCollection(ctx, "non-existent-index", generateRandomKey())
 		if err == nil {
 			t.Error("Should fail with non-existent index")
 		}
@@ -2009,7 +1998,7 @@ func TestClientLoadIndex(t *testing.T) {
 
 	t.Run("RejectUnexpectedParameters", func(t *testing.T) {
 		// This is a compile-time check - LoadIndex only takes 3 params
-		loaded, err := testClient.LoadIndex(ctx, testIndexName, testIndexKey)
+		loaded, err := testClient.LoadCollection(ctx, testIndexName, testIndexKey)
 		if err != nil {
 			t.Fatalf("LoadIndex failed: %v", err)
 		}
@@ -2019,21 +2008,21 @@ func TestClientLoadIndex(t *testing.T) {
 	})
 }
 
-// Test 20: EncryptedIndex.DeleteIndex()
+// Test 20: Collection.DeleteCollection()
 func TestEncryptedIndexDeleteIndex(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
 
 	t.Run("DeleteTheIndex", func(t *testing.T) {
 		indexToDelete := testIndexName
-		err := testIndex.DeleteIndex(ctx)
+		err := testIndex.DeleteCollection(ctx)
 		if err != nil {
 			t.Fatalf("DeleteIndex failed: %v", err)
 		}
 
 		// Poll until index is confirmed deleted
 		deleted := pollUntil(pollTimeout, func() bool {
-			indexes, listErr := testClient.ListIndexes(ctx)
+			indexes, listErr := testClient.ListCollections(ctx)
 			if listErr != nil {
 				return false
 			}
@@ -2049,7 +2038,7 @@ func TestEncryptedIndexDeleteIndex(t *testing.T) {
 		}
 
 		// Final verification
-		indexes, err := testClient.ListIndexes(ctx)
+		indexes, err := testClient.ListCollections(ctx)
 		if err != nil {
 			t.Fatalf("ListIndexes failed: %v", err)
 		}
@@ -2068,26 +2057,26 @@ func TestEncryptedIndexDeleteIndex(t *testing.T) {
 		tempKey := generateRandomKey()
 		dim := int32(dimension)
 
-		params := &cyborgdb.CreateIndexParams{
-			IndexName: tempName,
-			IndexKey:  tempKey,
-			Dimension: &dim,
+		params := &cyborgdb.CreateCollectionParams{
+			CollectionName: tempName,
+			EncryptionKey:  tempKey,
+			Dimension:      &dim,
 		}
 
-		tempIndex, err := testClient.CreateIndex(ctx, params)
+		tempIndex, err := testClient.CreateCollection(ctx, params)
 		if err != nil {
 			t.Fatalf("Failed to create temp index: %v", err)
 		}
 
 		// DeleteIndex should only take context (compile-time check)
-		err = tempIndex.DeleteIndex(ctx)
+		err = tempIndex.DeleteCollection(ctx)
 		if err != nil {
 			t.Errorf("DeleteIndex failed: %v", err)
 		}
 
 		// Poll to verify deletion
 		deleted := pollUntil(pollTimeout, func() bool {
-			indexes, err := testClient.ListIndexes(ctx)
+			indexes, err := testClient.ListCollections(ctx)
 			if err != nil {
 				return false
 			}
@@ -2114,12 +2103,14 @@ func TestSDKConstructionOffline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient: unexpected error: %v", err)
 	}
+	// x is the collection name the generated request models take by pointer.
+	x := "x"
 
 	t.Run("CreateIndexRequiresKeyOrKMS", func(t *testing.T) {
-		// Neither IndexKey nor KmsName supplied — must fail before any
+		// Neither EncryptionKey nor KmsName supplied — must fail before any
 		// network call with ErrMissingKeyOrKMS.
-		_, err := client.CreateIndex(context.Background(), &cyborgdb.CreateIndexParams{
-			IndexName: "x",
+		_, err := client.CreateCollection(context.Background(), &cyborgdb.CreateCollectionParams{
+			CollectionName: "x",
 		})
 		if !errors.Is(err, cyborgdb.ErrMissingKeyOrKMS) {
 			t.Fatalf("expected ErrMissingKeyOrKMS, got %v", err)
@@ -2127,31 +2118,31 @@ func TestSDKConstructionOffline(t *testing.T) {
 	})
 
 	t.Run("CreateIndexRejectsWrongLengthKey", func(t *testing.T) {
-		// IndexKey set but not 32 bytes — must fail upstream of the
+		// EncryptionKey set but not 32 bytes — must fail upstream of the
 		// network call with ErrInvalidKeyLength.
-		_, err := client.CreateIndex(context.Background(), &cyborgdb.CreateIndexParams{
-			IndexName: "x",
-			IndexKey:  make([]byte, 16),
+		_, err := client.CreateCollection(context.Background(), &cyborgdb.CreateCollectionParams{
+			CollectionName: "x",
+			EncryptionKey:  make([]byte, 16),
 		})
 		if !errors.Is(err, cyborgdb.ErrInvalidKeyLength) {
 			t.Fatalf("expected ErrInvalidKeyLength, got %v", err)
 		}
 	})
 
-	t.Run("LoadIndexRejectsWrongLengthKey", func(t *testing.T) {
-		// indexKey set but not 32 bytes — must fail upstream of the
+	t.Run("LoadCollectionRejectsWrongLengthKey", func(t *testing.T) {
+		// encryptionKey set but not 32 bytes — must fail upstream of the
 		// describe network call with ErrInvalidKeyLength.
-		_, err := client.LoadIndex(context.Background(), "x", make([]byte, 16))
+		_, err := client.LoadCollection(context.Background(), "x", make([]byte, 16))
 		if !errors.Is(err, cyborgdb.ErrInvalidKeyLength) {
 			t.Fatalf("expected ErrInvalidKeyLength, got %v", err)
 		}
 	})
 
-	t.Run("CreateIndexRequestSerializesKmsName", func(t *testing.T) {
-		// KMS-only path: marshaled JSON must omit index_key entirely and
-		// include kms_name. Service treats absence as "KMS-resolved."
+	t.Run("CreateCollectionRequestSerializesKmsName", func(t *testing.T) {
+		// KMS-only path: marshaled JSON must omit encryption_key entirely
+		// and include kms_name. Service treats absence as "KMS-resolved."
 		kmsName := "vendor-slot"
-		req := internal.CreateIndexRequest{IndexName: "x"}
+		req := internal.CreateCollectionRequest{CollectionName: &x}
 		req.KmsName = *internal.NewNullableString(&kmsName)
 
 		raw, err := json.Marshal(req)
@@ -2162,22 +2153,22 @@ func TestSDKConstructionOffline(t *testing.T) {
 		if err := json.Unmarshal(raw, &payload); err != nil {
 			t.Fatalf("unmarshal: %v", err)
 		}
-		if payload["index_name"] != "x" {
-			t.Errorf("index_name: got %v", payload["index_name"])
+		if payload["collection_name"] != "x" {
+			t.Errorf("collection_name: got %v", payload["collection_name"])
 		}
 		if payload["kms_name"] != "vendor-slot" {
 			t.Errorf("kms_name: got %v", payload["kms_name"])
 		}
-		if _, present := payload["index_key"]; present {
-			t.Errorf("index_key should be omitted, got %v", payload["index_key"])
+		if _, present := payload["encryption_key"]; present {
+			t.Errorf("encryption_key should be omitted, got %v", payload["encryption_key"])
 		}
 	})
 
-	t.Run("IndexOperationRequestKeylessBuildsKeylessPayload", func(t *testing.T) {
-		// Load-index / describe / delete path: an IndexOperationRequest
-		// with IndexKey left at the zero value must marshal without
-		// index_key on the wire.
-		req := internal.IndexOperationRequest{IndexName: "x"}
+	t.Run("CollectionOperationRequestKeylessBuildsKeylessPayload", func(t *testing.T) {
+		// Load / describe / delete path: a CollectionOperationRequest
+		// with EncryptionKey left at the zero value must marshal without
+		// encryption_key on the wire.
+		req := internal.CollectionOperationRequest{CollectionName: &x}
 
 		raw, err := json.Marshal(req)
 		if err != nil {
@@ -2187,19 +2178,19 @@ func TestSDKConstructionOffline(t *testing.T) {
 		if err := json.Unmarshal(raw, &payload); err != nil {
 			t.Fatalf("unmarshal: %v", err)
 		}
-		if payload["index_name"] != "x" {
-			t.Errorf("index_name: got %v", payload["index_name"])
+		if payload["collection_name"] != "x" {
+			t.Errorf("collection_name: got %v", payload["collection_name"])
 		}
-		if _, present := payload["index_key"]; present {
-			t.Errorf("index_key should be omitted, got %v", payload["index_key"])
+		if _, present := payload["encryption_key"]; present {
+			t.Errorf("encryption_key should be omitted, got %v", payload["encryption_key"])
 		}
 	})
 
 	t.Run("AllDataPlaneRequestsAcceptKeylessConstruction", func(t *testing.T) {
 		// Every data-plane request model the SDK constructs must accept an
-		// unset index_key so KMS-backed indexes can use them without an
-		// SDK-held key. Regression risk: if the openapi regen flips
-		// index_key back to required on any of these, the SDK breaks at
+		// unset encryption_key so KMS-backed collections can use them
+		// without an SDK-held key. Regression risk: if the openapi regen
+		// flips encryption_key back to required on any of these, the SDK breaks at
 		// runtime, not at type-check time.
 		type marshaller interface {
 			MarshalJSON() ([]byte, error)
@@ -2208,14 +2199,14 @@ func TestSDKConstructionOffline(t *testing.T) {
 			name string
 			req  marshaller
 		}{
-			{"QueryRequest", &internal.QueryRequest{IndexName: "x"}},
-			{"UpsertRequest", &internal.UpsertRequest{IndexName: "x", Items: []internal.VectorItem{}}},
-			{"GetRequest", &internal.GetRequest{IndexName: "x", Ids: []string{"a"}}},
-			{"DeleteRequest", &internal.DeleteRequest{IndexName: "x", Ids: []string{"a"}}},
-			{"TrainRequest", &internal.TrainRequest{IndexName: "x"}},
-			{"ListIDsRequest", &internal.ListIDsRequest{IndexName: "x"}},
-			{"BinaryQueryRequest", &internal.BinaryQueryRequest{IndexName: "x", Batch: internal.BinaryQueryBatch{}}},
-			{"BinaryUpsertRequest", &internal.BinaryUpsertRequest{IndexName: "x", Batch: internal.BinaryVectorBatch{}}},
+			{"QueryRequest", &internal.QueryRequest{CollectionName: &x}},
+			{"UpsertRequest", &internal.UpsertRequest{CollectionName: &x, Items: []internal.VectorItem{}}},
+			{"GetRequest", &internal.GetRequest{CollectionName: &x, Ids: []string{"a"}}},
+			{"DeleteRequest", &internal.DeleteRequest{CollectionName: &x, Ids: []string{"a"}}},
+			{"TrainRequest", &internal.TrainRequest{CollectionName: &x}},
+			{"ListIDsRequest", &internal.ListIDsRequest{CollectionName: &x}},
+			{"BinaryQueryRequest", &internal.BinaryQueryRequest{CollectionName: &x, Batch: internal.BinaryQueryBatch{}}},
+			{"BinaryUpsertRequest", &internal.BinaryUpsertRequest{CollectionName: &x, Batch: internal.BinaryVectorBatch{}}},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
@@ -2227,8 +2218,8 @@ func TestSDKConstructionOffline(t *testing.T) {
 				if err := json.Unmarshal(raw, &payload); err != nil {
 					t.Fatalf("unmarshal: %v", err)
 				}
-				if v, present := payload["index_key"]; present && v != nil {
-					t.Errorf("index_key should be absent or null on the wire, got %v", v)
+				if v, present := payload["encryption_key"]; present && v != nil {
+					t.Errorf("encryption_key should be absent or null on the wire, got %v", v)
 				}
 			})
 		}

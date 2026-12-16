@@ -54,17 +54,17 @@ func (f *fake) NewClient(baseURL, apiKey string) (client, error) {
 
 type fakeClient struct{ f *fake }
 
-func (c fakeClient) ListIndexes(context.Context) ([]string, error) {
-	return []string{}, c.f.record("ListIndexes")
+func (c fakeClient) ListCollections(context.Context) ([]string, error) {
+	return []string{}, c.f.record("ListCollections")
 }
-func (c fakeClient) CreateIndex(_ context.Context, p *cyborgdb.CreateIndexParams) (index, error) {
-	if err := c.f.record("CreateIndex", *p); err != nil {
+func (c fakeClient) CreateCollection(_ context.Context, p *cyborgdb.CreateCollectionParams) (index, error) {
+	if err := c.f.record("CreateCollection", *p); err != nil {
 		return nil, err
 	}
 	return fakeIndex(c), nil
 }
-func (c fakeClient) LoadIndex(_ context.Context, name string, key []byte) (index, error) {
-	if err := c.f.record("LoadIndex", name, key); err != nil {
+func (c fakeClient) LoadCollection(_ context.Context, name string, key []byte) (index, error) {
+	if err := c.f.record("LoadCollection", name, key); err != nil {
 		return nil, err
 	}
 	return fakeIndex(c), nil
@@ -73,7 +73,10 @@ func (c fakeClient) GetHealth(context.Context) (map[string]string, error) {
 	return map[string]string{}, c.f.record("GetHealth")
 }
 func (c fakeClient) GetTrainingStatus(context.Context) (*cyborgdb.TrainingStatus, error) {
-	return &cyborgdb.TrainingStatus{}, c.f.record("GetTrainingStatus")
+	return &cyborgdb.TrainingStatus{
+		TrainingCollections: []string{"a"}, QueuedCollections: []string{"b"},
+		CurrentlyTraining: "a", WorkerRunning: true, TrainingIndexes: []string{"a"},
+	}, c.f.record("GetTrainingStatus")
 }
 func (c fakeClient) ListEmbeddingModels(context.Context) ([]cyborgdb.EmbeddingModel, error) {
 	return nil, c.f.record("ListEmbeddingModels")
@@ -81,8 +84,8 @@ func (c fakeClient) ListEmbeddingModels(context.Context) ([]cyborgdb.EmbeddingMo
 
 type fakeIndex struct{ f *fake }
 
-func (x fakeIndex) Describe(context.Context) (*cyborgdb.IndexDescription, error) {
-	return canned[cyborgdb.IndexDescription](x.f, "Describe"), x.f.record("Describe")
+func (x fakeIndex) Describe(context.Context) (*cyborgdb.CollectionDescription, error) {
+	return canned[cyborgdb.CollectionDescription](x.f, "Describe"), x.f.record("Describe")
 }
 func (x fakeIndex) GetNumVectors(context.Context) (int32, error) {
 	return 0, x.f.record("GetNumVectors")
@@ -108,7 +111,7 @@ func (x fakeIndex) Train(_ context.Context, p cyborgdb.TrainParams) error {
 func (x fakeIndex) QueryMetadata(_ context.Context, p cyborgdb.QueryMetadataParams) (*cyborgdb.QueryMetadataResponse, error) {
 	return canned[cyborgdb.QueryMetadataResponse](x.f, "QueryMetadata"), x.f.record("QueryMetadata", p)
 }
-func (x fakeIndex) DeleteIndex(context.Context) error { return x.f.record("DeleteIndex") }
+func (x fakeIndex) DeleteCollection(context.Context) error { return x.f.record("DeleteCollection") }
 func (x fakeIndex) CreateUser(_ context.Context, perms []string) (*cyborgdb.CreatedUser, error) {
 	return &cyborgdb.CreatedUser{UserID: "u", APIKey: "k"}, x.f.record("CreateUser", perms)
 }
@@ -218,14 +221,14 @@ func TestClientNewForwardsOnlyWhatWasGiven(t *testing.T) {
 func TestCreateIndexForwardsOnlyWhatWasGiven(t *testing.T) {
 	h, f := start(t, "json")
 	mustCall(t, h, "client.create_index", `{"client":"c0","as":"i1","name":"s","kms_name":"slot"}`)
-	eq(t, "omitted stay unset", only(t, f, "CreateIndex")[0], cyborgdb.CreateIndexParams{IndexName: "s", KmsName: ptr("slot")})
+	eq(t, "omitted stay unset", only(t, f, "CreateCollection")[0], cyborgdb.CreateCollectionParams{CollectionName: "s", KmsName: ptr("slot")})
 
 	f.calls = nil
 	mustCall(t, h, "client.create_index", `{"client":"c0","as":"i1","name":"s","key":{"$bytes":"AAE="},"dimension":0,"metric":"cosine",
 		"storage_precision":"tq4","embedding_model":"m","text_fields":[],"bm25_k1":0,"bm25_b":0.5,
 		"metadata_schema":{"t":{"full_text":true},"p":{"filterable":false,"pattern":true}}}`)
-	eq(t, "given, zeros and wrong-length key included", only(t, f, "CreateIndex")[0], cyborgdb.CreateIndexParams{
-		IndexName: "s", IndexKey: []byte{0, 1}, Dimension: ptr(int32(0)), Metric: ptr("cosine"),
+	eq(t, "given, zeros and wrong-length key included", only(t, f, "CreateCollection")[0], cyborgdb.CreateCollectionParams{
+		CollectionName: "s", EncryptionKey: []byte{0, 1}, Dimension: ptr(int32(0)), Metric: ptr("cosine"),
 		StoragePrecision: ptr("tq4"), EmbeddingModel: ptr("m"), TextFields: []string{}, Bm25K1: ptr(0.0), Bm25B: ptr(0.5),
 		MetadataSchema: map[string]cyborgdb.MetadataFieldPolicy{
 			"t": {FullText: ptr(true)}, "p": {Filterable: ptr(false), Pattern: ptr(true)},
@@ -237,7 +240,7 @@ func TestLoadIndexWithAndWithoutKey(t *testing.T) {
 	h, f := start(t, "json")
 	mustCall(t, h, "client.load_index", `{"client":"c0","as":"i1","name":"s"}`)
 	mustCall(t, h, "client.load_index", `{"client":"c0","as":"i1","name":"s","key":{"$bytes":"`+keyB64+`"}}`)
-	eq(t, "calls", f.calls, []call{{"LoadIndex", []any{"s", []byte(nil)}}, {"LoadIndex", []any{"s", rootKey}}})
+	eq(t, "calls", f.calls, []call{{"LoadCollection", []any{"s", []byte(nil)}}, {"LoadCollection", []any{"s", rootKey}}})
 }
 
 func TestQueryJSONKeepsTheShapeAndZeros(t *testing.T) {
@@ -259,7 +262,7 @@ func TestQueryJSONKeepsTheShapeAndZeros(t *testing.T) {
 
 	f.calls = nil
 	mustCall(t, h, "index.query", `{"index":"i0","contents":"hello"}`)
-	eq(t, "contents", only(t, f, "Query")[0], cyborgdb.QueryParams{QueryContents: ptr("hello")})
+	eq(t, "contents", only(t, f, "Query")[0], cyborgdb.QueryParams{QueryDocument: ptr("hello")})
 }
 
 func TestQueryBinaryTakesRows(t *testing.T) {
@@ -282,7 +285,7 @@ func TestQueryResultsAreOneListPerRowWithFieldsAsReturned(t *testing.T) {
 
 func TestGetIncludeOmittedAndEmpty(t *testing.T) {
 	h, f := start(t, "json")
-	f.reply["Get"] = `{"results":[{"id":"a","contents":"hi","vector":[1.5],"metadata":{}},{"id":"b","contents":null}]}`
+	f.reply["Get"] = `{"results":[{"id":"a","document":"hi","vector":[1.5],"metadata":{}},{"id":"b","document":null}]}`
 	got := asJSON(t, mustCall(t, h, "index.get", `{"index":"i0","ids":["a","b"]}`))
 	mustCall(t, h, "index.get", `{"index":"i0","ids":["a"],"include":[]}`)
 	eq(t, "omitted is nil", f.calls[0].args[1], []string(nil))
@@ -298,16 +301,15 @@ func TestUpsertJSONItemsAndParallelForm(t *testing.T) {
 		{"id":"c","contents":{"$bytes":"AAE="},"metadata":null},
 		{"id":"d","contents":null}]}`)
 	items := only(t, f, "Upsert")[0].(cyborgdb.VectorItems)
-	text, raw := "text", []byte{0, 1}
+	text, raw := "text", string([]byte{0, 1})
 	want := make(cyborgdb.VectorItems, 4)
 	want[0].Id, want[0].Vector = "a", []float32{1, 2}
 	want[0].Metadata = map[string]any{"at": time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
 	want[1].Id = "b"
-	want[1].SetContents(cyborgdb.Contents{String: &text})
+	want[1].Document = &text
 	want[2].Id = "c"
-	want[2].SetContents(cyborgdb.Contents{Bytes: &raw})
-	want[3].Id = "d"
-	want[3].SetContentsNil()
+	want[2].Document = &raw
+	want[3].Id = "d" // a null document is the same as none
 	eq(t, "items", items, want)
 
 	f.calls = nil
@@ -329,7 +331,7 @@ func TestUpsertBinaryPassesColumnsAsSent(t *testing.T) {
 	f.calls = nil
 	mustCall(t, h, "index.upsert", `{"index":"i0","items":[{"id":"a","vector":{"$f32":[1]},"contents":"t"},{"id":"b","vector":{"$f32":[2]}}]}`)
 	eq(t, "items as columns", only(t, f, "Upsert")[0], cyborgdb.BinaryUpsertParams{
-		IDs: []string{"a", "b"}, Vectors: [][]float32{{1}, {2}}, Contents: []string{"t", ""},
+		IDs: []string{"a", "b"}, Vectors: [][]float32{{1}, {2}}, Documents: []string{"t", ""},
 	})
 }
 
@@ -364,11 +366,11 @@ func TestUsers(t *testing.T) {
 	})
 }
 
-func TestDescribeRenamesIndexName(t *testing.T) {
+func TestDescribeRenamesCollectionName(t *testing.T) {
 	h, f := start(t, "json")
-	f.reply["Describe"] = `{"index_name":"r","dimension":4,"metadata_schema":{"t":{"full_text":true}},"bm25":null}`
+	f.reply["Describe"] = `{"collection_name":"r","index_name":"r","dimension":4,"metadata_schema":{"t":{"full_text":true}},"bm25":null}`
 	got := asJSON(t, mustCall(t, h, "index.describe", `{"index":"i0"}`))
-	if !strings.Contains(got, `"name":"r"`) || strings.Contains(got, "index_name") || !strings.Contains(got, `"metadata_schema":{"t":{"full_text":true}}`) {
+	if !strings.Contains(got, `"name":"r"`) || strings.Contains(got, "index_name") || strings.Contains(got, "collection_name") || !strings.Contains(got, `"metadata_schema":{"t":{"full_text":true}}`) {
 		t.Errorf("describe: %s", got)
 	}
 }
@@ -511,4 +513,12 @@ func TestBadTensorsAreRefusedNotRead(t *testing.T) {
 		}
 		eq(t, name+": no SDK calls", len(f.calls), 0)
 	}
+}
+
+// The protocol's training status keeps the old names next to the new ones.
+func TestTrainingStatusReportsOldAndNewNames(t *testing.T) {
+	h, _ := start(t, "json")
+	got := asJSON(t, mustCall(t, h, "client.training_status", `{"client":"c0"}`))
+	want := `{"currently_training":"a","queued_collections":["b"],"queued_indexes":["b"],"training_collections":["a"],"training_indexes":["a"],"worker_running":true}`
+	eq(t, "status", got, want)
 }

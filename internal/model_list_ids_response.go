@@ -11,20 +11,18 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
 // checks if the ListIDsResponse type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &ListIDsResponse{}
 
-// ListIDsResponse Response model for listing all IDs in the index.
+// ListIDsResponse Response model for listing all IDs in the collection.
 type ListIDsResponse struct {
-	// List of all item IDs in the index.
+	// List of all item IDs in the collection.
 	Ids []string `json:"ids"`
-	// Total number of IDs in the index.
-	Count int32 `json:"count"`
 }
 
 type _ListIDsResponse ListIDsResponse
@@ -33,10 +31,9 @@ type _ListIDsResponse ListIDsResponse
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewListIDsResponse(ids []string, count int32) *ListIDsResponse {
+func NewListIDsResponse(ids []string) *ListIDsResponse {
 	this := ListIDsResponse{}
 	this.Ids = ids
-	this.Count = count
 	return &this
 }
 
@@ -72,32 +69,8 @@ func (o *ListIDsResponse) SetIds(v []string) {
 	o.Ids = v
 }
 
-// GetCount returns the Count field value
-func (o *ListIDsResponse) GetCount() int32 {
-	if o == nil {
-		var ret int32
-		return ret
-	}
-
-	return o.Count
-}
-
-// GetCountOk returns a tuple with the Count field value
-// and a boolean to check if the value has been set.
-func (o *ListIDsResponse) GetCountOk() (*int32, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return &o.Count, true
-}
-
-// SetCount sets field value
-func (o *ListIDsResponse) SetCount(v int32) {
-	o.Count = v
-}
-
 func (o ListIDsResponse) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -107,7 +80,6 @@ func (o ListIDsResponse) MarshalJSON() ([]byte, error) {
 func (o ListIDsResponse) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
 	toSerialize["ids"] = o.Ids
-	toSerialize["count"] = o.Count
 	return toSerialize, nil
 }
 
@@ -117,7 +89,6 @@ func (o *ListIDsResponse) UnmarshalJSON(data []byte) (err error) {
 	// that every required field exists as a key in the generic map.
 	requiredProperties := []string{
 		"ids",
-		"count",
 	}
 
 	allProperties := make(map[string]interface{})
@@ -125,10 +96,10 @@ func (o *ListIDsResponse) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -137,7 +108,7 @@ func (o *ListIDsResponse) UnmarshalJSON(data []byte) (err error) {
 	varListIDsResponse := _ListIDsResponse{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varListIDsResponse)
 
 	if err != nil {
@@ -184,5 +155,3 @@ func (v *NullableListIDsResponse) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

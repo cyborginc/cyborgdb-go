@@ -38,9 +38,9 @@ func recordServer(t *testing.T, code int, body string) (*httptest.Server, *recor
 	return srv, rec
 }
 
-// keyedIndex returns an EncryptedIndex named "idx" with an SDK-held key, bound
+// keyedCollection returns a Collection named "idx" with an SDK-held key, bound
 // to a client for baseURL.
-func keyedIndex(t *testing.T, baseURL string) (*EncryptedIndex, string) {
+func keyedCollection(t *testing.T, baseURL string) (*Collection, string) {
 	t.Helper()
 	client, err := NewClient(baseURL, "test-key")
 	if err != nil {
@@ -50,11 +50,11 @@ func keyedIndex(t *testing.T, baseURL string) (*EncryptedIndex, string) {
 	if err != nil {
 		t.Fatalf("keyBytesToHex: %v", err)
 	}
-	return &EncryptedIndex{indexName: "idx", indexKey: key, client: client.internal}, *key
+	return &Collection{collectionName: "idx", encryptionKey: key, client: client.internal}, *key
 }
 
 const describeBody = `{
-	"index_name": "idx",
+	"collection_name": "idx",
 	"is_trained": true,
 	"index_type": "disk_ivf",
 	"training_state": "trained",
@@ -69,13 +69,13 @@ const describeBody = `{
 
 func TestDescribeMapsEveryField(t *testing.T) {
 	srv, _ := recordServer(t, 200, describeBody)
-	index, _ := keyedIndex(t, srv.URL)
+	index, _ := keyedCollection(t, srv.URL)
 
 	got, err := index.Describe(context.Background())
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
 	}
-	if got.IndexName != "idx" || got.IndexType != "disk_ivf" || got.Dimension != 384 ||
+	if got.CollectionName != "idx" || got.IndexName != "idx" || got.IndexType != "disk_ivf" || got.Dimension != 384 ||
 		got.Metric != "cosine" || got.StoragePrecision != "float16" || got.NLists != 64 ||
 		got.TrainingState != "trained" {
 		t.Errorf("scalar fields = %+v", got)
@@ -96,7 +96,7 @@ func TestDescribeMapsEveryField(t *testing.T) {
 // service sent it, with no pattern/full_text keys added.
 func TestDescribeDefaultPolicyStaysAsSent(t *testing.T) {
 	srv, _ := recordServer(t, 200, describeBody)
-	index, _ := keyedIndex(t, srv.URL)
+	index, _ := keyedCollection(t, srv.URL)
 
 	got, err := index.Describe(context.Background())
 	if err != nil {
@@ -113,11 +113,11 @@ func TestDescribeDefaultPolicyStaysAsSent(t *testing.T) {
 
 func TestDescribeOptionalFieldsAbsent(t *testing.T) {
 	srv, _ := recordServer(t, 200, `{
-		"index_name": "idx", "is_trained": false, "index_type": "disk_ivf",
+		"collection_name": "idx", "is_trained": false, "index_type": "disk_ivf",
 		"training_state": "untrained", "storage_precision": "float32",
 		"dimension": 0, "metric": "euclidean", "n_lists": 1, "bm25": null
 	}`)
-	index, _ := keyedIndex(t, srv.URL)
+	index, _ := keyedCollection(t, srv.URL)
 
 	got, err := index.Describe(context.Background())
 	if err != nil {
@@ -133,15 +133,16 @@ func TestDescribeOptionalFieldsAbsent(t *testing.T) {
 		t.Errorf("MetadataSchema = %v, want empty non-nil map", got.MetadataSchema)
 	}
 
-	// Serialized, the description carries exactly the contract's keys: no
-	// is_trained, and no embedding_model when the index has none.
+	// Serialized, the description carries exactly the contract's keys plus
+	// the deprecated index_name: no is_trained, and no embedding_model when
+	// the collection has none.
 	raw, err := json.Marshal(got)
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
 	var keys map[string]interface{}
 	_ = json.Unmarshal(raw, &keys)
-	want := []string{"bm25", "dimension", "index_name", "index_type", "metadata_schema", "metric", "n_lists", "storage_precision", "training_state"}
+	want := []string{"bm25", "collection_name", "dimension", "index_name", "index_type", "metadata_schema", "metric", "n_lists", "storage_precision", "training_state"}
 	if gotKeys := sortedKeys(keys); !reflect.DeepEqual(gotKeys, want) {
 		t.Errorf("serialized keys = %v, want %v", gotKeys, want)
 	}
@@ -151,11 +152,11 @@ func TestDescribePassesTrainingStateThrough(t *testing.T) {
 	for _, state := range []string{"untrained", "training", "trained"} {
 		t.Run(state, func(t *testing.T) {
 			srv, _ := recordServer(t, 200, `{
-				"index_name": "idx", "is_trained": false, "index_type": "disk_ivf",
+				"collection_name": "idx", "is_trained": false, "index_type": "disk_ivf",
 				"training_state": "`+state+`", "storage_precision": "float32",
 				"dimension": 8, "metric": "euclidean", "n_lists": 1, "bm25": null
 			}`)
-			index, _ := keyedIndex(t, srv.URL)
+			index, _ := keyedCollection(t, srv.URL)
 
 			got, err := index.Describe(context.Background())
 			if err != nil {
@@ -168,24 +169,24 @@ func TestDescribePassesTrainingStateThrough(t *testing.T) {
 	}
 }
 
-func TestDescribeSendsIndexNameAndKey(t *testing.T) {
+func TestDescribeSendsCollectionNameAndKey(t *testing.T) {
 	srv, rec := recordServer(t, 200, describeBody)
-	index, key := keyedIndex(t, srv.URL)
+	index, key := keyedCollection(t, srv.URL)
 
 	if _, err := index.Describe(context.Background()); err != nil {
 		t.Fatalf("Describe: %v", err)
 	}
-	if rec.Method != http.MethodPost || rec.Path != "/v1/indexes/describe" {
-		t.Errorf("request = %s %s, want POST /v1/indexes/describe", rec.Method, rec.Path)
+	if rec.Method != http.MethodPost || rec.Path != "/v1/collections/describe" {
+		t.Errorf("request = %s %s, want POST /v1/collections/describe", rec.Method, rec.Path)
 	}
-	if rec.Body["index_name"] != "idx" || rec.Body["index_key"] != key {
-		t.Errorf("request body = %v, want index_name=idx and the index key", rec.Body)
+	if rec.Body["collection_name"] != "idx" || rec.Body["encryption_key"] != key {
+		t.Errorf("request body = %v, want collection_name=idx and the encryption key", rec.Body)
 	}
 }
 
 func TestDescribeReturnsTypedError(t *testing.T) {
-	srv, _ := recordServer(t, 404, `{"detail":"index not found"}`)
-	index, _ := keyedIndex(t, srv.URL)
+	srv, _ := recordServer(t, 404, `{"detail":"collection not found"}`)
+	index, _ := keyedCollection(t, srv.URL)
 
 	_, err := index.Describe(context.Background())
 	var notFound *NotFoundError
@@ -196,7 +197,7 @@ func TestDescribeReturnsTypedError(t *testing.T) {
 
 func TestGetNumVectorsReturnsResult(t *testing.T) {
 	srv, rec := recordServer(t, 200, `{"result": 42}`)
-	index, key := keyedIndex(t, srv.URL)
+	index, key := keyedCollection(t, srv.URL)
 
 	count, err := index.GetNumVectors(context.Background())
 	if err != nil {
@@ -208,14 +209,14 @@ func TestGetNumVectorsReturnsResult(t *testing.T) {
 	if rec.Method != http.MethodPost || rec.Path != "/v1/vectors/num_vectors" {
 		t.Errorf("request = %s %s, want POST /v1/vectors/num_vectors", rec.Method, rec.Path)
 	}
-	if rec.Body["index_name"] != "idx" || rec.Body["index_key"] != key {
-		t.Errorf("request body = %v, want index_name=idx and the index key", rec.Body)
+	if rec.Body["collection_name"] != "idx" || rec.Body["encryption_key"] != key {
+		t.Errorf("request body = %v, want collection_name=idx and the encryption key", rec.Body)
 	}
 }
 
 func TestGetNumVectorsReturnsTypedError(t *testing.T) {
 	srv, _ := recordServer(t, 401, `{"detail":"invalid api key"}`)
-	index, _ := keyedIndex(t, srv.URL)
+	index, _ := keyedCollection(t, srv.URL)
 
 	_, err := index.GetNumVectors(context.Background())
 	var auth *AuthenticationError

@@ -634,7 +634,7 @@ func TestNoDataLeakageBetweenIndexes(t *testing.T) {
 	client := newIsolatedClient(t)
 
 	type indexInfo struct {
-		index *cyborgdb.EncryptedIndex
+		index *cyborgdb.Collection
 		name  string
 		ids   map[string]bool
 	}
@@ -721,7 +721,7 @@ func TestDeleteInOneIndexDoesntAffectOthers(t *testing.T) {
 	client := newIsolatedClient(t)
 
 	type indexInfo struct {
-		index *cyborgdb.EncryptedIndex
+		index *cyborgdb.Collection
 		name  string
 	}
 
@@ -852,7 +852,7 @@ func TestConcurrentWritesToDifferentIndexes(t *testing.T) {
 	client := newIsolatedClient(t)
 
 	type indexInfo struct {
-		index *cyborgdb.EncryptedIndex
+		index *cyborgdb.Collection
 		name  string
 	}
 
@@ -1138,7 +1138,7 @@ func TestListIDsIsolation(t *testing.T) {
 	client := newIsolatedClient(t)
 
 	numIndexes := 3
-	indexes := make([]*cyborgdb.EncryptedIndex, numIndexes)
+	indexes := make([]*cyborgdb.Collection, numIndexes)
 	for i := 0; i < numIndexes; i++ {
 		idx, _ := newIsolatedIndex(t, client, fmt.Sprintf("listiso_%d", i), int32(concDimension))
 		ids := make([]string, 30)
@@ -1194,7 +1194,7 @@ func TestRapidRoundRobinAcrossIndexes(t *testing.T) {
 	client := newIsolatedClient(t)
 
 	numIndexes := 5
-	indexes := make([]*cyborgdb.EncryptedIndex, numIndexes)
+	indexes := make([]*cyborgdb.Collection, numIndexes)
 	for i := 0; i < numIndexes; i++ {
 		idx, _ := newIsolatedIndex(t, client, fmt.Sprintf("switch_%d", i), int32(concDimension))
 		indexes[i] = idx

@@ -12,26 +12,24 @@ package internal
 
 import (
 	"encoding/json"
-	"bytes"
-	"fmt"
 )
 
-// checks if the CreateIndexRequest type satisfies the MappedNullable interface at compile time
-var _ MappedNullable = &CreateIndexRequest{}
+// checks if the CreateCollectionRequest type satisfies the MappedNullable interface at compile time
+var _ MappedNullable = &CreateCollectionRequest{}
 
-// CreateIndexRequest Request model for creating a new encrypted DiskIVF index.  Exactly one of `kms_name` / `index_key` must be supplied; supplying both is rejected with 400.
-type CreateIndexRequest struct {
-	// ID name
-	IndexName string `json:"index_name" validate:"regexp=^[A-Za-z0-9._-]+$"`
-	// Name of a kms.registry entry in the service YAML. Mutually exclusive with index_key — when supplied, the service wraps a fresh KEK via that KMS and persists the envelope.
+// CreateCollectionRequest Request model for creating a new encrypted collection (a DiskIVF index).  Exactly one of `kms_name` / `encryption_key` must be supplied; supplying both is rejected with 400.
+type CreateCollectionRequest struct {
+	// Name of the collection. Required (or its deprecated alias `index_name`).
+	CollectionName *string `json:"collection_name,omitempty" validate:"regexp=^[A-Za-z0-9._-]+$"`
+	// Name of a kms.registry entry in the service YAML. Mutually exclusive with encryption_key — when supplied, the service wraps a fresh KEK via that KMS and persists the envelope.
 	KmsName NullableString `json:"kms_name,omitempty"`
-	// 32-byte encryption key as hex string.  Mutually exclusive with kms_name — when supplied, the SDK provides the KEK directly and the index is persisted as `provider=none`.
-	IndexKey NullableString `json:"index_key,omitempty"`
+	// 32-byte encryption key as hex string.  Mutually exclusive with kms_name — when supplied, the SDK provides the KEK directly and the collection is persisted as `provider=none`.
+	EncryptionKey NullableString `json:"encryption_key,omitempty"`
 	// Dimensionality of the vectors. Auto-detected from the first upsert if omitted. With `embedding_model`, it defaults to the model's dimension and must match it if given.
 	Dimension NullableInt32 `json:"dimension,omitempty"`
-	// Text embedding model that turns `contents` and `query_contents` into vectors. Must be one of the models listed by `GET /v1/embedding-models`; the bare name is accepted, in any case. Sets the index dimension; a `dimension` that disagrees with the model returns 400.
+	// Text embedding model that turns `document` and `query_document` into vectors: an item upserted with a `document` and no `vector` is embedded from its `document`, and a query with `query_document` is embedded before the search. Must be one of the models listed by `GET /v1/embedding-models`; the bare name is accepted, in any case. Sets the collection's dimension; a `dimension` that disagrees with the model returns 400.
 	EmbeddingModel NullableString `json:"embedding_model,omitempty"`
-	// Optional distance metric.
+	// Optional distance metric. Defaults to euclidean.
 	Metric NullableString `json:"metric,omitempty"`
 	// On-disk rerank-vector format, chosen at create and immutable. Defaults to float32 in core. \"float16\" halves storage at a small precision cost. The TurboQuant tiers \"tq12\"/\"tq8\"/\"tq6\"/\"tq4\" (12/8/6/4 bits per dim) trade storage for a small recall/latency cost, with \"tq4\" the most aggressive (~8x smaller, ~94% recall@100). All tiers work with every metric.
 	StoragePrecision NullableString `json:"storage_precision,omitempty"`
@@ -45,52 +43,57 @@ type CreateIndexRequest struct {
 	Bm25B NullableFloat32 `json:"bm25_b,omitempty"`
 }
 
-type _CreateIndexRequest CreateIndexRequest
-
-// NewCreateIndexRequest instantiates a new CreateIndexRequest object
+// NewCreateCollectionRequest instantiates a new CreateCollectionRequest object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewCreateIndexRequest(indexName string) *CreateIndexRequest {
-	this := CreateIndexRequest{}
-	this.IndexName = indexName
+func NewCreateCollectionRequest() *CreateCollectionRequest {
+	this := CreateCollectionRequest{}
 	return &this
 }
 
-// NewCreateIndexRequestWithDefaults instantiates a new CreateIndexRequest object
+// NewCreateCollectionRequestWithDefaults instantiates a new CreateCollectionRequest object
 // This constructor will only assign default values to properties that have it defined,
 // but it doesn't guarantee that properties required by API are set
-func NewCreateIndexRequestWithDefaults() *CreateIndexRequest {
-	this := CreateIndexRequest{}
+func NewCreateCollectionRequestWithDefaults() *CreateCollectionRequest {
+	this := CreateCollectionRequest{}
 	return &this
 }
 
-// GetIndexName returns the IndexName field value
-func (o *CreateIndexRequest) GetIndexName() string {
-	if o == nil {
+// GetCollectionName returns the CollectionName field value if set, zero value otherwise.
+func (o *CreateCollectionRequest) GetCollectionName() string {
+	if o == nil || IsNil(o.CollectionName) {
 		var ret string
 		return ret
 	}
-
-	return o.IndexName
+	return *o.CollectionName
 }
 
-// GetIndexNameOk returns a tuple with the IndexName field value
+// GetCollectionNameOk returns a tuple with the CollectionName field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *CreateIndexRequest) GetIndexNameOk() (*string, bool) {
-	if o == nil {
+func (o *CreateCollectionRequest) GetCollectionNameOk() (*string, bool) {
+	if o == nil || IsNil(o.CollectionName) {
 		return nil, false
 	}
-	return &o.IndexName, true
+	return o.CollectionName, true
 }
 
-// SetIndexName sets field value
-func (o *CreateIndexRequest) SetIndexName(v string) {
-	o.IndexName = v
+// HasCollectionName returns a boolean if a field has been set.
+func (o *CreateCollectionRequest) HasCollectionName() bool {
+	if o != nil && !IsNil(o.CollectionName) {
+		return true
+	}
+
+	return false
+}
+
+// SetCollectionName gets a reference to the given string and assigns it to the CollectionName field.
+func (o *CreateCollectionRequest) SetCollectionName(v string) {
+	o.CollectionName = &v
 }
 
 // GetKmsName returns the KmsName field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetKmsName() string {
+func (o *CreateCollectionRequest) GetKmsName() string {
 	if o == nil || IsNil(o.KmsName.Get()) {
 		var ret string
 		return ret
@@ -101,7 +104,7 @@ func (o *CreateIndexRequest) GetKmsName() string {
 // GetKmsNameOk returns a tuple with the KmsName field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetKmsNameOk() (*string, bool) {
+func (o *CreateCollectionRequest) GetKmsNameOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -109,7 +112,7 @@ func (o *CreateIndexRequest) GetKmsNameOk() (*string, bool) {
 }
 
 // HasKmsName returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasKmsName() bool {
+func (o *CreateCollectionRequest) HasKmsName() bool {
 	if o != nil && o.KmsName.IsSet() {
 		return true
 	}
@@ -118,63 +121,65 @@ func (o *CreateIndexRequest) HasKmsName() bool {
 }
 
 // SetKmsName gets a reference to the given NullableString and assigns it to the KmsName field.
-func (o *CreateIndexRequest) SetKmsName(v string) {
+func (o *CreateCollectionRequest) SetKmsName(v string) {
 	o.KmsName.Set(&v)
 }
+
 // SetKmsNameNil sets the value for KmsName to be an explicit nil
-func (o *CreateIndexRequest) SetKmsNameNil() {
+func (o *CreateCollectionRequest) SetKmsNameNil() {
 	o.KmsName.Set(nil)
 }
 
 // UnsetKmsName ensures that no value is present for KmsName, not even an explicit nil
-func (o *CreateIndexRequest) UnsetKmsName() {
+func (o *CreateCollectionRequest) UnsetKmsName() {
 	o.KmsName.Unset()
 }
 
-// GetIndexKey returns the IndexKey field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetIndexKey() string {
-	if o == nil || IsNil(o.IndexKey.Get()) {
+// GetEncryptionKey returns the EncryptionKey field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *CreateCollectionRequest) GetEncryptionKey() string {
+	if o == nil || IsNil(o.EncryptionKey.Get()) {
 		var ret string
 		return ret
 	}
-	return *o.IndexKey.Get()
+	return *o.EncryptionKey.Get()
 }
 
-// GetIndexKeyOk returns a tuple with the IndexKey field value if set, nil otherwise
+// GetEncryptionKeyOk returns a tuple with the EncryptionKey field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetIndexKeyOk() (*string, bool) {
+func (o *CreateCollectionRequest) GetEncryptionKeyOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return o.IndexKey.Get(), o.IndexKey.IsSet()
+	return o.EncryptionKey.Get(), o.EncryptionKey.IsSet()
 }
 
-// HasIndexKey returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasIndexKey() bool {
-	if o != nil && o.IndexKey.IsSet() {
+// HasEncryptionKey returns a boolean if a field has been set.
+func (o *CreateCollectionRequest) HasEncryptionKey() bool {
+	if o != nil && o.EncryptionKey.IsSet() {
 		return true
 	}
 
 	return false
 }
 
-// SetIndexKey gets a reference to the given NullableString and assigns it to the IndexKey field.
-func (o *CreateIndexRequest) SetIndexKey(v string) {
-	o.IndexKey.Set(&v)
-}
-// SetIndexKeyNil sets the value for IndexKey to be an explicit nil
-func (o *CreateIndexRequest) SetIndexKeyNil() {
-	o.IndexKey.Set(nil)
+// SetEncryptionKey gets a reference to the given NullableString and assigns it to the EncryptionKey field.
+func (o *CreateCollectionRequest) SetEncryptionKey(v string) {
+	o.EncryptionKey.Set(&v)
 }
 
-// UnsetIndexKey ensures that no value is present for IndexKey, not even an explicit nil
-func (o *CreateIndexRequest) UnsetIndexKey() {
-	o.IndexKey.Unset()
+// SetEncryptionKeyNil sets the value for EncryptionKey to be an explicit nil
+func (o *CreateCollectionRequest) SetEncryptionKeyNil() {
+	o.EncryptionKey.Set(nil)
+}
+
+// UnsetEncryptionKey ensures that no value is present for EncryptionKey, not even an explicit nil
+func (o *CreateCollectionRequest) UnsetEncryptionKey() {
+	o.EncryptionKey.Unset()
 }
 
 // GetDimension returns the Dimension field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetDimension() int32 {
+func (o *CreateCollectionRequest) GetDimension() int32 {
 	if o == nil || IsNil(o.Dimension.Get()) {
 		var ret int32
 		return ret
@@ -185,7 +190,7 @@ func (o *CreateIndexRequest) GetDimension() int32 {
 // GetDimensionOk returns a tuple with the Dimension field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetDimensionOk() (*int32, bool) {
+func (o *CreateCollectionRequest) GetDimensionOk() (*int32, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -193,7 +198,7 @@ func (o *CreateIndexRequest) GetDimensionOk() (*int32, bool) {
 }
 
 // HasDimension returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasDimension() bool {
+func (o *CreateCollectionRequest) HasDimension() bool {
 	if o != nil && o.Dimension.IsSet() {
 		return true
 	}
@@ -202,21 +207,22 @@ func (o *CreateIndexRequest) HasDimension() bool {
 }
 
 // SetDimension gets a reference to the given NullableInt32 and assigns it to the Dimension field.
-func (o *CreateIndexRequest) SetDimension(v int32) {
+func (o *CreateCollectionRequest) SetDimension(v int32) {
 	o.Dimension.Set(&v)
 }
+
 // SetDimensionNil sets the value for Dimension to be an explicit nil
-func (o *CreateIndexRequest) SetDimensionNil() {
+func (o *CreateCollectionRequest) SetDimensionNil() {
 	o.Dimension.Set(nil)
 }
 
 // UnsetDimension ensures that no value is present for Dimension, not even an explicit nil
-func (o *CreateIndexRequest) UnsetDimension() {
+func (o *CreateCollectionRequest) UnsetDimension() {
 	o.Dimension.Unset()
 }
 
 // GetEmbeddingModel returns the EmbeddingModel field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetEmbeddingModel() string {
+func (o *CreateCollectionRequest) GetEmbeddingModel() string {
 	if o == nil || IsNil(o.EmbeddingModel.Get()) {
 		var ret string
 		return ret
@@ -227,7 +233,7 @@ func (o *CreateIndexRequest) GetEmbeddingModel() string {
 // GetEmbeddingModelOk returns a tuple with the EmbeddingModel field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetEmbeddingModelOk() (*string, bool) {
+func (o *CreateCollectionRequest) GetEmbeddingModelOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -235,7 +241,7 @@ func (o *CreateIndexRequest) GetEmbeddingModelOk() (*string, bool) {
 }
 
 // HasEmbeddingModel returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasEmbeddingModel() bool {
+func (o *CreateCollectionRequest) HasEmbeddingModel() bool {
 	if o != nil && o.EmbeddingModel.IsSet() {
 		return true
 	}
@@ -244,21 +250,22 @@ func (o *CreateIndexRequest) HasEmbeddingModel() bool {
 }
 
 // SetEmbeddingModel gets a reference to the given NullableString and assigns it to the EmbeddingModel field.
-func (o *CreateIndexRequest) SetEmbeddingModel(v string) {
+func (o *CreateCollectionRequest) SetEmbeddingModel(v string) {
 	o.EmbeddingModel.Set(&v)
 }
+
 // SetEmbeddingModelNil sets the value for EmbeddingModel to be an explicit nil
-func (o *CreateIndexRequest) SetEmbeddingModelNil() {
+func (o *CreateCollectionRequest) SetEmbeddingModelNil() {
 	o.EmbeddingModel.Set(nil)
 }
 
 // UnsetEmbeddingModel ensures that no value is present for EmbeddingModel, not even an explicit nil
-func (o *CreateIndexRequest) UnsetEmbeddingModel() {
+func (o *CreateCollectionRequest) UnsetEmbeddingModel() {
 	o.EmbeddingModel.Unset()
 }
 
 // GetMetric returns the Metric field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetMetric() string {
+func (o *CreateCollectionRequest) GetMetric() string {
 	if o == nil || IsNil(o.Metric.Get()) {
 		var ret string
 		return ret
@@ -269,7 +276,7 @@ func (o *CreateIndexRequest) GetMetric() string {
 // GetMetricOk returns a tuple with the Metric field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetMetricOk() (*string, bool) {
+func (o *CreateCollectionRequest) GetMetricOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -277,7 +284,7 @@ func (o *CreateIndexRequest) GetMetricOk() (*string, bool) {
 }
 
 // HasMetric returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasMetric() bool {
+func (o *CreateCollectionRequest) HasMetric() bool {
 	if o != nil && o.Metric.IsSet() {
 		return true
 	}
@@ -286,21 +293,22 @@ func (o *CreateIndexRequest) HasMetric() bool {
 }
 
 // SetMetric gets a reference to the given NullableString and assigns it to the Metric field.
-func (o *CreateIndexRequest) SetMetric(v string) {
+func (o *CreateCollectionRequest) SetMetric(v string) {
 	o.Metric.Set(&v)
 }
+
 // SetMetricNil sets the value for Metric to be an explicit nil
-func (o *CreateIndexRequest) SetMetricNil() {
+func (o *CreateCollectionRequest) SetMetricNil() {
 	o.Metric.Set(nil)
 }
 
 // UnsetMetric ensures that no value is present for Metric, not even an explicit nil
-func (o *CreateIndexRequest) UnsetMetric() {
+func (o *CreateCollectionRequest) UnsetMetric() {
 	o.Metric.Unset()
 }
 
 // GetStoragePrecision returns the StoragePrecision field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetStoragePrecision() string {
+func (o *CreateCollectionRequest) GetStoragePrecision() string {
 	if o == nil || IsNil(o.StoragePrecision.Get()) {
 		var ret string
 		return ret
@@ -311,7 +319,7 @@ func (o *CreateIndexRequest) GetStoragePrecision() string {
 // GetStoragePrecisionOk returns a tuple with the StoragePrecision field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetStoragePrecisionOk() (*string, bool) {
+func (o *CreateCollectionRequest) GetStoragePrecisionOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -319,7 +327,7 @@ func (o *CreateIndexRequest) GetStoragePrecisionOk() (*string, bool) {
 }
 
 // HasStoragePrecision returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasStoragePrecision() bool {
+func (o *CreateCollectionRequest) HasStoragePrecision() bool {
 	if o != nil && o.StoragePrecision.IsSet() {
 		return true
 	}
@@ -328,21 +336,22 @@ func (o *CreateIndexRequest) HasStoragePrecision() bool {
 }
 
 // SetStoragePrecision gets a reference to the given NullableString and assigns it to the StoragePrecision field.
-func (o *CreateIndexRequest) SetStoragePrecision(v string) {
+func (o *CreateCollectionRequest) SetStoragePrecision(v string) {
 	o.StoragePrecision.Set(&v)
 }
+
 // SetStoragePrecisionNil sets the value for StoragePrecision to be an explicit nil
-func (o *CreateIndexRequest) SetStoragePrecisionNil() {
+func (o *CreateCollectionRequest) SetStoragePrecisionNil() {
 	o.StoragePrecision.Set(nil)
 }
 
 // UnsetStoragePrecision ensures that no value is present for StoragePrecision, not even an explicit nil
-func (o *CreateIndexRequest) UnsetStoragePrecision() {
+func (o *CreateCollectionRequest) UnsetStoragePrecision() {
 	o.StoragePrecision.Unset()
 }
 
 // GetMetadataSchema returns the MetadataSchema field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetMetadataSchema() map[string]MetadataFieldPolicy {
+func (o *CreateCollectionRequest) GetMetadataSchema() map[string]MetadataFieldPolicy {
 	if o == nil {
 		var ret map[string]MetadataFieldPolicy
 		return ret
@@ -353,7 +362,7 @@ func (o *CreateIndexRequest) GetMetadataSchema() map[string]MetadataFieldPolicy 
 // GetMetadataSchemaOk returns a tuple with the MetadataSchema field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetMetadataSchemaOk() (map[string]MetadataFieldPolicy, bool) {
+func (o *CreateCollectionRequest) GetMetadataSchemaOk() (map[string]MetadataFieldPolicy, bool) {
 	if o == nil || IsNil(o.MetadataSchema) {
 		return map[string]MetadataFieldPolicy{}, false
 	}
@@ -361,7 +370,7 @@ func (o *CreateIndexRequest) GetMetadataSchemaOk() (map[string]MetadataFieldPoli
 }
 
 // HasMetadataSchema returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasMetadataSchema() bool {
+func (o *CreateCollectionRequest) HasMetadataSchema() bool {
 	if o != nil && !IsNil(o.MetadataSchema) {
 		return true
 	}
@@ -370,12 +379,12 @@ func (o *CreateIndexRequest) HasMetadataSchema() bool {
 }
 
 // SetMetadataSchema gets a reference to the given map[string]MetadataFieldPolicy and assigns it to the MetadataSchema field.
-func (o *CreateIndexRequest) SetMetadataSchema(v map[string]MetadataFieldPolicy) {
+func (o *CreateCollectionRequest) SetMetadataSchema(v map[string]MetadataFieldPolicy) {
 	o.MetadataSchema = v
 }
 
 // GetTextFields returns the TextFields field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetTextFields() []string {
+func (o *CreateCollectionRequest) GetTextFields() []string {
 	if o == nil {
 		var ret []string
 		return ret
@@ -386,7 +395,7 @@ func (o *CreateIndexRequest) GetTextFields() []string {
 // GetTextFieldsOk returns a tuple with the TextFields field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetTextFieldsOk() ([]string, bool) {
+func (o *CreateCollectionRequest) GetTextFieldsOk() ([]string, bool) {
 	if o == nil || IsNil(o.TextFields) {
 		return nil, false
 	}
@@ -394,7 +403,7 @@ func (o *CreateIndexRequest) GetTextFieldsOk() ([]string, bool) {
 }
 
 // HasTextFields returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasTextFields() bool {
+func (o *CreateCollectionRequest) HasTextFields() bool {
 	if o != nil && !IsNil(o.TextFields) {
 		return true
 	}
@@ -403,12 +412,12 @@ func (o *CreateIndexRequest) HasTextFields() bool {
 }
 
 // SetTextFields gets a reference to the given []string and assigns it to the TextFields field.
-func (o *CreateIndexRequest) SetTextFields(v []string) {
+func (o *CreateCollectionRequest) SetTextFields(v []string) {
 	o.TextFields = v
 }
 
 // GetBm25K1 returns the Bm25K1 field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetBm25K1() float32 {
+func (o *CreateCollectionRequest) GetBm25K1() float32 {
 	if o == nil || IsNil(o.Bm25K1.Get()) {
 		var ret float32
 		return ret
@@ -419,7 +428,7 @@ func (o *CreateIndexRequest) GetBm25K1() float32 {
 // GetBm25K1Ok returns a tuple with the Bm25K1 field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetBm25K1Ok() (*float32, bool) {
+func (o *CreateCollectionRequest) GetBm25K1Ok() (*float32, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -427,7 +436,7 @@ func (o *CreateIndexRequest) GetBm25K1Ok() (*float32, bool) {
 }
 
 // HasBm25K1 returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasBm25K1() bool {
+func (o *CreateCollectionRequest) HasBm25K1() bool {
 	if o != nil && o.Bm25K1.IsSet() {
 		return true
 	}
@@ -436,21 +445,22 @@ func (o *CreateIndexRequest) HasBm25K1() bool {
 }
 
 // SetBm25K1 gets a reference to the given NullableFloat32 and assigns it to the Bm25K1 field.
-func (o *CreateIndexRequest) SetBm25K1(v float32) {
+func (o *CreateCollectionRequest) SetBm25K1(v float32) {
 	o.Bm25K1.Set(&v)
 }
+
 // SetBm25K1Nil sets the value for Bm25K1 to be an explicit nil
-func (o *CreateIndexRequest) SetBm25K1Nil() {
+func (o *CreateCollectionRequest) SetBm25K1Nil() {
 	o.Bm25K1.Set(nil)
 }
 
 // UnsetBm25K1 ensures that no value is present for Bm25K1, not even an explicit nil
-func (o *CreateIndexRequest) UnsetBm25K1() {
+func (o *CreateCollectionRequest) UnsetBm25K1() {
 	o.Bm25K1.Unset()
 }
 
 // GetBm25B returns the Bm25B field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *CreateIndexRequest) GetBm25B() float32 {
+func (o *CreateCollectionRequest) GetBm25B() float32 {
 	if o == nil || IsNil(o.Bm25B.Get()) {
 		var ret float32
 		return ret
@@ -461,7 +471,7 @@ func (o *CreateIndexRequest) GetBm25B() float32 {
 // GetBm25BOk returns a tuple with the Bm25B field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *CreateIndexRequest) GetBm25BOk() (*float32, bool) {
+func (o *CreateCollectionRequest) GetBm25BOk() (*float32, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -469,7 +479,7 @@ func (o *CreateIndexRequest) GetBm25BOk() (*float32, bool) {
 }
 
 // HasBm25B returns a boolean if a field has been set.
-func (o *CreateIndexRequest) HasBm25B() bool {
+func (o *CreateCollectionRequest) HasBm25B() bool {
 	if o != nil && o.Bm25B.IsSet() {
 		return true
 	}
@@ -478,35 +488,38 @@ func (o *CreateIndexRequest) HasBm25B() bool {
 }
 
 // SetBm25B gets a reference to the given NullableFloat32 and assigns it to the Bm25B field.
-func (o *CreateIndexRequest) SetBm25B(v float32) {
+func (o *CreateCollectionRequest) SetBm25B(v float32) {
 	o.Bm25B.Set(&v)
 }
+
 // SetBm25BNil sets the value for Bm25B to be an explicit nil
-func (o *CreateIndexRequest) SetBm25BNil() {
+func (o *CreateCollectionRequest) SetBm25BNil() {
 	o.Bm25B.Set(nil)
 }
 
 // UnsetBm25B ensures that no value is present for Bm25B, not even an explicit nil
-func (o *CreateIndexRequest) UnsetBm25B() {
+func (o *CreateCollectionRequest) UnsetBm25B() {
 	o.Bm25B.Unset()
 }
 
-func (o CreateIndexRequest) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+func (o CreateCollectionRequest) MarshalJSON() ([]byte, error) {
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
 	return json.Marshal(toSerialize)
 }
 
-func (o CreateIndexRequest) ToMap() (map[string]interface{}, error) {
+func (o CreateCollectionRequest) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	toSerialize["index_name"] = o.IndexName
+	if !IsNil(o.CollectionName) {
+		toSerialize["collection_name"] = o.CollectionName
+	}
 	if o.KmsName.IsSet() {
 		toSerialize["kms_name"] = o.KmsName.Get()
 	}
-	if o.IndexKey.IsSet() {
-		toSerialize["index_key"] = o.IndexKey.Get()
+	if o.EncryptionKey.IsSet() {
+		toSerialize["encryption_key"] = o.EncryptionKey.Get()
 	}
 	if o.Dimension.IsSet() {
 		toSerialize["dimension"] = o.Dimension.Get()
@@ -535,77 +548,38 @@ func (o CreateIndexRequest) ToMap() (map[string]interface{}, error) {
 	return toSerialize, nil
 }
 
-func (o *CreateIndexRequest) UnmarshalJSON(data []byte) (err error) {
-	// This validates that all required properties are included in the JSON object
-	// by unmarshalling the object into a generic map with string keys and checking
-	// that every required field exists as a key in the generic map.
-	requiredProperties := []string{
-		"index_name",
-	}
-
-	allProperties := make(map[string]interface{})
-
-	err = json.Unmarshal(data, &allProperties)
-
-	if err != nil {
-		return err;
-	}
-
-	for _, requiredProperty := range(requiredProperties) {
-		if _, exists := allProperties[requiredProperty]; !exists {
-			return fmt.Errorf("no value given for required property %v", requiredProperty)
-		}
-	}
-
-	varCreateIndexRequest := _CreateIndexRequest{}
-
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	
-	err = decoder.Decode(&varCreateIndexRequest)
-
-	if err != nil {
-		return err
-	}
-
-	*o = CreateIndexRequest(varCreateIndexRequest)
-
-	return err
-}
-
-type NullableCreateIndexRequest struct {
-	value *CreateIndexRequest
+type NullableCreateCollectionRequest struct {
+	value *CreateCollectionRequest
 	isSet bool
 }
 
-func (v NullableCreateIndexRequest) Get() *CreateIndexRequest {
+func (v NullableCreateCollectionRequest) Get() *CreateCollectionRequest {
 	return v.value
 }
 
-func (v *NullableCreateIndexRequest) Set(val *CreateIndexRequest) {
+func (v *NullableCreateCollectionRequest) Set(val *CreateCollectionRequest) {
 	v.value = val
 	v.isSet = true
 }
 
-func (v NullableCreateIndexRequest) IsSet() bool {
+func (v NullableCreateCollectionRequest) IsSet() bool {
 	return v.isSet
 }
 
-func (v *NullableCreateIndexRequest) Unset() {
+func (v *NullableCreateCollectionRequest) Unset() {
 	v.value = nil
 	v.isSet = false
 }
 
-func NewNullableCreateIndexRequest(val *CreateIndexRequest) *NullableCreateIndexRequest {
-	return &NullableCreateIndexRequest{value: val, isSet: true}
+func NewNullableCreateCollectionRequest(val *CreateCollectionRequest) *NullableCreateCollectionRequest {
+	return &NullableCreateCollectionRequest{value: val, isSet: true}
 }
 
-func (v NullableCreateIndexRequest) MarshalJSON() ([]byte, error) {
+func (v NullableCreateCollectionRequest) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.value)
 }
 
-func (v *NullableCreateIndexRequest) UnmarshalJSON(src []byte) error {
+func (v *NullableCreateCollectionRequest) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

@@ -11,17 +11,17 @@ API version: 0.19.0
 package internal
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
 // checks if the ListUsersResponse type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &ListUsersResponse{}
 
-// ListUsersResponse Response model for listing an index's users.
+// ListUsersResponse Response model for listing a collection's users.
 type ListUsersResponse struct {
-	// The users scoped to the index.
+	// The users scoped to the collection.
 	Users []UserInfo `json:"users"`
 }
 
@@ -70,7 +70,7 @@ func (o *ListUsersResponse) SetUsers(v []UserInfo) {
 }
 
 func (o ListUsersResponse) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -96,10 +96,10 @@ func (o *ListUsersResponse) UnmarshalJSON(data []byte) (err error) {
 	err = json.Unmarshal(data, &allProperties)
 
 	if err != nil {
-		return err;
+		return err
 	}
 
-	for _, requiredProperty := range(requiredProperties) {
+	for _, requiredProperty := range requiredProperties {
 		if _, exists := allProperties[requiredProperty]; !exists {
 			return fmt.Errorf("no value given for required property %v", requiredProperty)
 		}
@@ -108,7 +108,7 @@ func (o *ListUsersResponse) UnmarshalJSON(data []byte) (err error) {
 	varListUsersResponse := _ListUsersResponse{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	
+
 	err = decoder.Decode(&varListUsersResponse)
 
 	if err != nil {
@@ -155,5 +155,3 @@ func (v *NullableListUsersResponse) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

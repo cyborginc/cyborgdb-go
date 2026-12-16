@@ -71,12 +71,12 @@ type QueryResultItem = internal.QueryResultItem
 type ListIDsResponse = internal.ListIDsResponse
 
 // QueryMetadataResponse represents the response from QueryMetadata operations:
-// the matching items (Results), their IDs, and their count.
+// the matching items (Results) and their IDs.
 //
 // Results holds one MetadataResult row per match. On a text (BM25) query each
 // row carries a relevance Score, in descending order; on a filter-only query
-// each row is just an Id (Score unset). Ids/Count are retained for callers that
-// only read IDs.
+// each row is just an Id (Score unset). Ids is retained for callers that only
+// read IDs.
 type QueryMetadataResponse = internal.QueryMetadataResponse
 
 // MetadataResult is one row of a QueryMetadata result: the item Id, plus a BM25
@@ -86,17 +86,17 @@ type QueryMetadataResponse = internal.QueryMetadataResponse
 // SDK's MetadataResult.
 type MetadataResult = internal.MetadataResult
 
-// BM25Config is the BM25 scorer config an index reports back via
-// EncryptedIndex.BM25: K1 (term-frequency saturation) and B (length
+// BM25Config is the BM25 scorer config a collection reports back via
+// Collection.BM25: K1 (term-frequency saturation) and B (length
 // normalization) as supplied at create time or their defaults, plus
 // AnalyzerVersion identifying the tokenizer/stemmer pipeline the corpus was
-// indexed with. Present only for indexes with at least one full-text field.
+// indexed with. Present only for collections with at least one full-text field.
 type BM25Config = internal.BM25Config
 
 // QueryMetadataParams configures a metadata-only query.
 //
 // Filters resolve entirely from the encrypted metadata index — there is no
-// post-filter stage — so the index's MetadataSchema is enforced here rather
+// post-filter stage — so the collection's MetadataSchema is enforced here rather
 // than being the performance hint it is on Query: $regex/$contains require a
 // pattern field, and a field created with Filterable=false cannot be filtered
 // on at all. Both come back as an error; use Query with a vector instead.
@@ -138,8 +138,8 @@ type QueryMetadataParams struct {
 //
 // The float tiers store rerank vectors as IEEE floats. The TurboQuant ("tq")
 // tiers quantize each dimension to the given number of bits, trading a small
-// recall/latency cost for large storage savings. The precision is chosen at
-// index creation and is immutable.
+// recall/latency cost for large storage savings. The precision is chosen when
+// the collection is created and is immutable.
 const (
 	// StoragePrecisionFloat32 stores rerank vectors as 32-bit floats (default).
 	StoragePrecisionFloat32 = "float32"
@@ -155,44 +155,41 @@ const (
 	StoragePrecisionTQ4 = "tq4"
 )
 
-// CreateIndexParams defines the parameters for creating a new encrypted DiskIVF index.
+// CreateCollectionParams defines the parameters for creating a new encrypted
+// collection (a DiskIVF index).
 //
-// At least one of IndexKey or KmsName must be provided:
+// At least one of EncryptionKey or KmsName must be provided:
 //
-//   - IndexKey only — the SDK supplies the 32-byte DEK directly (legacy path).
-//   - KmsName only — the service generates a fresh DEK and wraps it under the
-//     named kms.registry entry; the SDK never sees the plaintext DEK.
-//   - IndexKey + KmsName — only valid when KmsName references a "provider: none"
-//     registry entry, in which case IndexKey is the wrapping KEK rather than
-//     the DEK itself. Passing both against a real-KMS slot
-//     ("provider: aws-kms" or "aws") is rejected by the service with a 400.
-type CreateIndexParams struct {
-	// IndexName is the unique identifier for this index.
-	// Must be unique within your project and contain only alphanumeric characters,
-	// hyphens, and underscores.
-	IndexName string `json:"index_name"`
+//   - EncryptionKey only — the SDK supplies the 32-byte key directly.
+//   - KmsName only — the service generates a fresh key and wraps it under the
+//     named kms.registry entry; the SDK never sees the plaintext key.
+//
+// Supplying both is rejected by the service with a 400: the named slot already
+// determines the key source.
+type CreateCollectionParams struct {
+	// CollectionName is the unique identifier for this collection. It may
+	// contain only letters, digits, '.', '_' and '-'.
+	CollectionName string `json:"collection_name"`
 
-	// IndexKey is the 32-byte encryption key. Optional when KmsName is set
-	// against a real KMS entry (the service generates and wraps the DEK).
-	// Required when KmsName is unset (legacy) or references a
-	// "provider: none" entry (the KEK).
-	IndexKey []byte `json:"index_key,omitempty"`
+	// EncryptionKey is the 32-byte encryption key. Optional when KmsName is
+	// set (the service generates and wraps the key); required otherwise.
+	EncryptionKey []byte `json:"encryption_key,omitempty"`
 
-	// KmsName is the name of a kms.registry entry in the service YAML.
-	// When supplied, the service handles DEK generation and wrapping.
+	// KmsName is the name of a kms.registry entry in the service config.
+	// When supplied, the service handles key generation and wrapping.
 	KmsName *string `json:"kms_name,omitempty"`
 
-	// Dimension is the vector dimensionality for this index.
+	// Dimension is the vector dimensionality for this collection.
 	// If nil, the server auto-detects dimensionality from the first upsert.
 	Dimension *int32 `json:"dimension,omitempty"`
 
-	// Metric specifies the distance metric for similarity calculations.
-	// Supported values include "euclidean", "cosine", "dot_product".
-	// Defaults to "euclidean" if not specified.
+	// Metric specifies the distance metric for similarity calculations:
+	// "euclidean", "squared_euclidean" or "cosine". Defaults to "euclidean"
+	// if not specified.
 	Metric *string `json:"metric,omitempty"`
 
-	// EmbeddingModel optionally associates an embedding model name with this index.
-	// This is for metadata purposes and doesn't affect index behavior.
+	// EmbeddingModel optionally names an embedding model; the service then
+	// embeds an item's Document when it is upserted without a vector.
 	EmbeddingModel *string `json:"embedding_model,omitempty"`
 
 	// StoragePrecision selects the on-disk rerank-vector dtype, chosen at
@@ -219,8 +216,8 @@ type CreateIndexParams struct {
 
 	// TextFields marks these metadata fields FullText=true — routing their
 	// string values through the BM25 analyzer so they are searchable by
-	// EncryptedIndex.QueryMetadata (Text) and hybrid Query (Text). Shorthand
-	// for the FullText policy in MetadataSchema. BM25 is opt-in: an index with
+	// Collection.QueryMetadata (Text) and hybrid Query (Text). Shorthand for
+	// the FullText policy in MetadataSchema. BM25 is opt-in: a collection with
 	// no full-text field writes no BM25 config at all.
 	TextFields []string `json:"text_fields,omitempty"`
 
@@ -233,15 +230,55 @@ type CreateIndexParams struct {
 	Bm25B *float64 `json:"bm25_b,omitempty"`
 }
 
-// MetadataFieldPolicy is one field's entry in a CreateIndexParams.MetadataSchema:
+// CreateIndexParams is the parameter struct of the deprecated CreateIndex. Its
+// IndexName and IndexKey are CreateCollectionParams' CollectionName and
+// EncryptionKey; every other field means the same.
+//
+// Deprecated: Use CreateCollectionParams with Client.CreateCollection.
+type CreateIndexParams struct {
+	// IndexName is the collection's name.
+	IndexName string `json:"index_name"`
+
+	// IndexKey is the 32-byte encryption key.
+	IndexKey []byte `json:"index_key,omitempty"`
+
+	KmsName          *string                        `json:"kms_name,omitempty"`
+	Dimension        *int32                         `json:"dimension,omitempty"`
+	Metric           *string                        `json:"metric,omitempty"`
+	EmbeddingModel   *string                        `json:"embedding_model,omitempty"`
+	StoragePrecision *string                        `json:"storage_precision,omitempty"`
+	MetadataSchema   map[string]MetadataFieldPolicy `json:"metadata_schema,omitempty"`
+	TextFields       []string                       `json:"text_fields,omitempty"`
+	Bm25K1           *float64                       `json:"bm25_k1,omitempty"`
+	Bm25B            *float64                       `json:"bm25_b,omitempty"`
+}
+
+// collectionParams is p under the current names.
+func (p *CreateIndexParams) collectionParams() *CreateCollectionParams {
+	return &CreateCollectionParams{
+		CollectionName:   p.IndexName,
+		EncryptionKey:    p.IndexKey,
+		KmsName:          p.KmsName,
+		Dimension:        p.Dimension,
+		Metric:           p.Metric,
+		EmbeddingModel:   p.EmbeddingModel,
+		StoragePrecision: p.StoragePrecision,
+		MetadataSchema:   p.MetadataSchema,
+		TextFields:       p.TextFields,
+		Bm25K1:           p.Bm25K1,
+		Bm25B:            p.Bm25B,
+	}
+}
+
+// MetadataFieldPolicy is one field's entry in a CreateCollectionParams.MetadataSchema:
 // Filterable builds inverted-index postings, Pattern additionally builds the
 // regex dictionary that $regex / $contains need. Both default to the shipped
 // posture when nil (filterable, not pattern).
 type MetadataFieldPolicy = internal.MetadataFieldPolicy
 
-// TrainParams defines the parameters for training an encrypted vector index.
+// TrainParams defines the parameters for training an encrypted collection.
 //
-// Training optimizes the index for better performance by clustering vectors
+// Training optimizes the collection for better performance by clustering vectors
 // and building internal data structures. All parameters are optional and have
 // sensible defaults.
 //
@@ -282,7 +319,7 @@ type TrainParams struct {
 //   - IDs: Slice of unique identifiers for each vector (required)
 //   - Vectors: 2D slice of float32 vectors, shape [n_vectors][dimension] (required)
 //   - Metadata: Optional metadata for each vector (must match IDs length if provided)
-//   - Contents: Optional contents for each vector (must match IDs length if provided)
+//   - Documents: Optional text for each vector (must match IDs length if provided)
 type BinaryUpsertParams struct {
 	// IDs contains unique identifiers for each vector.
 	// Length must match the number of vectors.
@@ -299,9 +336,14 @@ type BinaryUpsertParams struct {
 	// documentation on datetimes.
 	Metadata []map[string]interface{}
 
-	// Contents contains optional content strings for each vector.
+	// Documents contains optional text for each vector.
 	// If provided, length must match IDs length.
-	// Use nil for vectors without contents.
+	// An empty string sends no text for that vector.
+	Documents []string
+
+	// Contents is the deprecated name for Documents. Setting both is an error.
+	//
+	// Deprecated: Use Documents.
 	Contents []string
 }
 
@@ -348,7 +390,7 @@ type BinaryQueryParams struct {
 	// the server with a 422. Nil or empty returns only IDs.
 	Include []string
 
-	// Text turns this into a hybrid (BM25 + vector) query against an index with
+	// Text turns this into a hybrid (BM25 + vector) query against a collection with
 	// at least one full-text field. Hybrid results carry a fused Score instead
 	// of a distance. Nil/empty leaves the query text-free (pure vector search).
 	// See QueryParams for the text-leg / fusion knobs below.
@@ -376,27 +418,34 @@ type BinaryQueryParams struct {
 // QueryParams defines the parameters for similarity search queries.
 //
 // Supports both single vector queries and batch queries. Exactly one of
-// QueryVector, BatchQueryVectors, or QueryContents must be provided.
+// QueryVector, BatchQueryVectors, or QueryDocument must be provided.
 //
 // Query Types:
 //   - Vector query: Provide QueryVector for single query or BatchQueryVectors for batch
-//   - Content query: Provide QueryContents for text-based search (if supported)
+//   - Text query: Provide QueryDocument, which the service embeds with the
+//     collection's embedding model
 //
 // Required fields: TopK.
 // Optional fields: NProbes, Greedy, Filters, Include (and one query input).
 type QueryParams struct {
 	// QueryVector contains the query vector for single vector similarity search.
-	// Mutually exclusive with BatchQueryVectors and QueryContents.
+	// Mutually exclusive with BatchQueryVectors and QueryDocument.
 	QueryVector []float32 `json:"query_vector,omitempty"`
 
 	// BatchQueryVectors contains multiple query vectors for batch similarity search.
 	// Results will be returned for each query vector in the same order.
-	// Mutually exclusive with QueryVector and QueryContents.
+	// Mutually exclusive with QueryVector and QueryDocument.
 	BatchQueryVectors [][]float32 `json:"query_vectors,omitempty"`
 
-	// QueryContents enables content-based search using text input (if supported).
-	// The server will embed the text and perform similarity search.
+	// QueryDocument is text to search by: the service embeds it with the
+	// collection's embedding model and searches with the result.
 	// Mutually exclusive with QueryVector and BatchQueryVectors.
+	QueryDocument *string `json:"query_document,omitempty"`
+
+	// QueryContents is the deprecated name for QueryDocument. Setting both is
+	// an error.
+	//
+	// Deprecated: Use QueryDocument.
 	QueryContents *string `json:"query_contents,omitempty"`
 
 	// TopK specifies the number of nearest neighbors to return (required).
@@ -404,11 +453,11 @@ type QueryParams struct {
 	TopK int32 `json:"top_k"`
 
 	// NProbes controls the search accuracy vs speed trade-off for IVF indexes.
-	// Higher values = more accurate but slower. If not set, uses index default.
+	// Higher values = more accurate but slower. If not set, uses the collection default.
 	NProbes *int32 `json:"n_probes,omitempty"`
 
 	// Greedy enables greedy search mode for potentially faster results.
-	// May affect result quality. If not set, uses index default.
+	// May affect result quality. If not set, uses the collection default.
 	Greedy *bool `json:"greedy,omitempty"`
 
 	// RerankMult is the stage-1 retrieval multiplier for reranking indexes.
@@ -428,7 +477,7 @@ type QueryParams struct {
 	// the server with a 422. Nil or empty returns only IDs.
 	Include []string `json:"include"`
 
-	// Text turns this into a hybrid (BM25 + vector) query against an index with
+	// Text turns this into a hybrid (BM25 + vector) query against a collection with
 	// at least one full-text field; a query vector is still required. Hybrid
 	// results carry a fused Score (larger = more relevant, descending) instead
 	// of a distance. Nil/empty leaves the query text-free (pure vector search).
@@ -459,12 +508,12 @@ type QueryParams struct {
 	WindowMult *int32 `json:"window_mult,omitempty"`
 }
 
-// CreatedUser holds the credentials minted by EncryptedIndex.CreateUser.
+// CreatedUser holds the credentials minted by Collection.CreateUser.
 //
 // The APIKey is returned exactly once and is never stored by the service —
 // capture it immediately, as it cannot be recovered. Hand it to the user;
 // they authenticate by passing it as the apiKey to NewClient and need no
-// index key of their own.
+// encryption key of their own.
 type CreatedUser struct {
 	// UserID is the hex-encoded identifier for the new user.
 	UserID string `json:"user_id"`
@@ -473,8 +522,8 @@ type CreatedUser struct {
 	APIKey string `json:"api_key"`
 }
 
-// UserInfo describes a user provisioned for an index, as returned by
-// EncryptedIndex.ListUsers.
+// UserInfo describes a user provisioned for a collection, as returned by
+// Collection.ListUsers.
 type UserInfo struct {
 	// UserID is the hex-encoded identifier for the user.
 	UserID string `json:"user_id"`
@@ -485,63 +534,84 @@ type UserInfo struct {
 	Permissions []string `json:"permissions"`
 }
 
-// IndexDescription is an index's configuration and state, as returned by
-// EncryptedIndex.Describe.
-type IndexDescription struct {
-	// IndexName is the index's unique name.
+// CollectionDescription is a collection's configuration and state, as
+// returned by Collection.Describe.
+type CollectionDescription struct {
+	// CollectionName is the collection's unique name.
+	CollectionName string `json:"collection_name"`
+
+	// IndexName holds the same value as CollectionName.
+	//
+	// Deprecated: Use CollectionName.
 	IndexName string `json:"index_name"`
 
 	// IndexType is the index type, for example "disk_ivf".
 	IndexType string `json:"index_type"`
 
 	// Dimension is the vector dimensionality; 0 before the first upsert when
-	// the index was created without an explicit dimension.
+	// the collection was created without an explicit dimension.
 	Dimension int32 `json:"dimension"`
 
 	// Metric is the distance metric ("euclidean", "cosine", or
 	// "squared_euclidean").
 	Metric string `json:"metric"`
 
-	// StoragePrecision is the on-disk rerank-vector format the index was
+	// StoragePrecision is the on-disk rerank-vector format the collection was
 	// created with (StoragePrecisionFloat32 when none was set).
 	StoragePrecision string `json:"storage_precision"`
 
-	// NLists is the number of inverted lists: 1 for untrained indexes, the
-	// trained cluster count after Train.
+	// NLists is the number of inverted lists: 1 for an untrained collection,
+	// the trained cluster count after Train.
 	NLists int32 `json:"n_lists"`
 
-	// TrainingState is "untrained", "training", or "trained". An index waiting
-	// in the service's training queue still reports its current state.
+	// TrainingState is "untrained", "training", or "trained". A collection
+	// waiting in the service's training queue still reports its current state.
 	TrainingState string `json:"training_state"`
 
 	// MetadataSchema is the per-field metadata indexing policy recorded at
 	// create time; empty, never nil, under the default index-everything posture.
 	MetadataSchema map[string]MetadataFieldPolicy `json:"metadata_schema"`
 
-	// BM25 is the BM25 scorer config, or nil when the index has no full-text
-	// field.
+	// BM25 is the BM25 scorer config, or nil when the collection has no
+	// full-text field.
 	BM25 *BM25Config `json:"bm25"`
 
-	// EmbeddingModel is the embedding model the index was created with, or nil
-	// when it has none.
+	// EmbeddingModel is the embedding model the collection was created with,
+	// or nil when it has none.
 	EmbeddingModel *string `json:"embedding_model,omitempty"`
 }
 
-// TrainingStatus reports which indexes the service is training, as returned by
+// IndexDescription is the former name of CollectionDescription.
+//
+// Deprecated: Use CollectionDescription.
+type IndexDescription = CollectionDescription
+
+// TrainingStatus reports the service's training queue, as returned by
 // Client.GetTrainingStatus.
 type TrainingStatus struct {
-	// TrainingIndexes names the indexes currently being trained or queued.
-	TrainingIndexes []string `json:"training_indexes"`
+	// TrainingCollections names the collections being trained or queued.
+	TrainingCollections []string `json:"training_collections"`
 
-	// RetrainThreshold is the vector count an index must reach before its
-	// first automatic training.
-	RetrainThreshold int32 `json:"retrain_threshold"`
+	// QueuedCollections names the collections queued for training.
+	QueuedCollections []string `json:"queued_collections"`
+
+	// CurrentlyTraining names the collection training now, or is "" when
+	// none is.
+	CurrentlyTraining string `json:"currently_training"`
+
+	// WorkerRunning reports whether the service's training worker is running.
+	WorkerRunning bool `json:"worker_running"`
+
+	// TrainingIndexes holds the same names as TrainingCollections.
+	//
+	// Deprecated: Use TrainingCollections.
+	TrainingIndexes []string `json:"training_indexes"`
 }
 
 // EmbeddingModel describes an embedding model the service can use for
 // auto-embedding, as returned by Client.ListEmbeddingModels.
 type EmbeddingModel struct {
-	// Name is the model name to pass as CreateIndexParams.EmbeddingModel.
+	// Name is the model name to pass as CreateCollectionParams.EmbeddingModel.
 	Name string `json:"name"`
 
 	// Revision is the pinned upstream revision of the model's weights.

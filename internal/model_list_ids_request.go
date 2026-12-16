@@ -12,30 +12,25 @@ package internal
 
 import (
 	"encoding/json"
-	"bytes"
-	"fmt"
 )
 
 // checks if the ListIDsRequest type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &ListIDsRequest{}
 
-// ListIDsRequest Request model for listing all IDs in the index.
+// ListIDsRequest Request model for listing all IDs in the collection.
 type ListIDsRequest struct {
-	// ID name
-	IndexName string `json:"index_name" validate:"regexp=^[A-Za-z0-9._-]+$"`
-	// 32-byte encryption key as hex string.  Required for SDK-supplied indexes; must be omitted for KMS-backed indexes (the service resolves the KEK via the index's KMSBlob).
-	IndexKey NullableString `json:"index_key,omitempty"`
+	// Name of the collection. Required (or its deprecated alias `index_name`).
+	CollectionName *string `json:"collection_name,omitempty" validate:"regexp=^[A-Za-z0-9._-]+$"`
+	// 32-byte encryption key as hex string.  Required for collections created with an encryption key; must be omitted for KMS-backed collections (the service resolves the KEK via the collection's KMS envelope).
+	EncryptionKey NullableString `json:"encryption_key,omitempty"`
 }
-
-type _ListIDsRequest ListIDsRequest
 
 // NewListIDsRequest instantiates a new ListIDsRequest object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewListIDsRequest(indexName string) *ListIDsRequest {
+func NewListIDsRequest() *ListIDsRequest {
 	this := ListIDsRequest{}
-	this.IndexName = indexName
 	return &this
 }
 
@@ -47,74 +42,83 @@ func NewListIDsRequestWithDefaults() *ListIDsRequest {
 	return &this
 }
 
-// GetIndexName returns the IndexName field value
-func (o *ListIDsRequest) GetIndexName() string {
-	if o == nil {
+// GetCollectionName returns the CollectionName field value if set, zero value otherwise.
+func (o *ListIDsRequest) GetCollectionName() string {
+	if o == nil || IsNil(o.CollectionName) {
 		var ret string
 		return ret
 	}
-
-	return o.IndexName
+	return *o.CollectionName
 }
 
-// GetIndexNameOk returns a tuple with the IndexName field value
+// GetCollectionNameOk returns a tuple with the CollectionName field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *ListIDsRequest) GetIndexNameOk() (*string, bool) {
-	if o == nil {
+func (o *ListIDsRequest) GetCollectionNameOk() (*string, bool) {
+	if o == nil || IsNil(o.CollectionName) {
 		return nil, false
 	}
-	return &o.IndexName, true
+	return o.CollectionName, true
 }
 
-// SetIndexName sets field value
-func (o *ListIDsRequest) SetIndexName(v string) {
-	o.IndexName = v
-}
-
-// GetIndexKey returns the IndexKey field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *ListIDsRequest) GetIndexKey() string {
-	if o == nil || IsNil(o.IndexKey.Get()) {
-		var ret string
-		return ret
-	}
-	return *o.IndexKey.Get()
-}
-
-// GetIndexKeyOk returns a tuple with the IndexKey field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-// NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *ListIDsRequest) GetIndexKeyOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return o.IndexKey.Get(), o.IndexKey.IsSet()
-}
-
-// HasIndexKey returns a boolean if a field has been set.
-func (o *ListIDsRequest) HasIndexKey() bool {
-	if o != nil && o.IndexKey.IsSet() {
+// HasCollectionName returns a boolean if a field has been set.
+func (o *ListIDsRequest) HasCollectionName() bool {
+	if o != nil && !IsNil(o.CollectionName) {
 		return true
 	}
 
 	return false
 }
 
-// SetIndexKey gets a reference to the given NullableString and assigns it to the IndexKey field.
-func (o *ListIDsRequest) SetIndexKey(v string) {
-	o.IndexKey.Set(&v)
-}
-// SetIndexKeyNil sets the value for IndexKey to be an explicit nil
-func (o *ListIDsRequest) SetIndexKeyNil() {
-	o.IndexKey.Set(nil)
+// SetCollectionName gets a reference to the given string and assigns it to the CollectionName field.
+func (o *ListIDsRequest) SetCollectionName(v string) {
+	o.CollectionName = &v
 }
 
-// UnsetIndexKey ensures that no value is present for IndexKey, not even an explicit nil
-func (o *ListIDsRequest) UnsetIndexKey() {
-	o.IndexKey.Unset()
+// GetEncryptionKey returns the EncryptionKey field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *ListIDsRequest) GetEncryptionKey() string {
+	if o == nil || IsNil(o.EncryptionKey.Get()) {
+		var ret string
+		return ret
+	}
+	return *o.EncryptionKey.Get()
+}
+
+// GetEncryptionKeyOk returns a tuple with the EncryptionKey field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *ListIDsRequest) GetEncryptionKeyOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.EncryptionKey.Get(), o.EncryptionKey.IsSet()
+}
+
+// HasEncryptionKey returns a boolean if a field has been set.
+func (o *ListIDsRequest) HasEncryptionKey() bool {
+	if o != nil && o.EncryptionKey.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetEncryptionKey gets a reference to the given NullableString and assigns it to the EncryptionKey field.
+func (o *ListIDsRequest) SetEncryptionKey(v string) {
+	o.EncryptionKey.Set(&v)
+}
+
+// SetEncryptionKeyNil sets the value for EncryptionKey to be an explicit nil
+func (o *ListIDsRequest) SetEncryptionKeyNil() {
+	o.EncryptionKey.Set(nil)
+}
+
+// UnsetEncryptionKey ensures that no value is present for EncryptionKey, not even an explicit nil
+func (o *ListIDsRequest) UnsetEncryptionKey() {
+	o.EncryptionKey.Unset()
 }
 
 func (o ListIDsRequest) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -123,48 +127,13 @@ func (o ListIDsRequest) MarshalJSON() ([]byte, error) {
 
 func (o ListIDsRequest) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	toSerialize["index_name"] = o.IndexName
-	if o.IndexKey.IsSet() {
-		toSerialize["index_key"] = o.IndexKey.Get()
+	if !IsNil(o.CollectionName) {
+		toSerialize["collection_name"] = o.CollectionName
+	}
+	if o.EncryptionKey.IsSet() {
+		toSerialize["encryption_key"] = o.EncryptionKey.Get()
 	}
 	return toSerialize, nil
-}
-
-func (o *ListIDsRequest) UnmarshalJSON(data []byte) (err error) {
-	// This validates that all required properties are included in the JSON object
-	// by unmarshalling the object into a generic map with string keys and checking
-	// that every required field exists as a key in the generic map.
-	requiredProperties := []string{
-		"index_name",
-	}
-
-	allProperties := make(map[string]interface{})
-
-	err = json.Unmarshal(data, &allProperties)
-
-	if err != nil {
-		return err;
-	}
-
-	for _, requiredProperty := range(requiredProperties) {
-		if _, exists := allProperties[requiredProperty]; !exists {
-			return fmt.Errorf("no value given for required property %v", requiredProperty)
-		}
-	}
-
-	varListIDsRequest := _ListIDsRequest{}
-
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	
-	err = decoder.Decode(&varListIDsRequest)
-
-	if err != nil {
-		return err
-	}
-
-	*o = ListIDsRequest(varListIDsRequest)
-
-	return err
 }
 
 type NullableListIDsRequest struct {
@@ -202,5 +171,3 @@ func (v *NullableListIDsRequest) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

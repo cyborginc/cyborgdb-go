@@ -12,8 +12,6 @@ package internal
 
 import (
 	"encoding/json"
-	"bytes"
-	"fmt"
 )
 
 // checks if the QueryRequest type satisfies the MappedNullable interface at compile time
@@ -21,7 +19,7 @@ var _ MappedNullable = &QueryRequest{}
 
 // QueryRequest Request model for similarity search. Accepts a single query vector or a batch.
 type QueryRequest struct {
-	// Query text for a BM25 full-text leg. Requires an index with at least one full_text field. Omitted/empty leaves the query text-free.
+	// Query text for a BM25 full-text leg. Requires a collection with at least one full_text field. Omitted/empty leaves the query text-free.
 	Text NullableString `json:"text,omitempty"`
 	// full_text fields the text leg searches; omitted means all of them. Naming a non-full_text field raises.
 	TextFields []string `json:"text_fields,omitempty"`
@@ -35,13 +33,13 @@ type QueryRequest struct {
 	RrfK NullableFloat32 `json:"rrf_k,omitempty"`
 	// Per-leg candidate depth as a multiple of top_k (>= 1; omitted means 3), so each leg looks deeper than the final cut.
 	WindowMult NullableInt32 `json:"window_mult,omitempty"`
-	// ID name
-	IndexName string `json:"index_name" validate:"regexp=^[A-Za-z0-9._-]+$"`
-	// 32-byte encryption key as hex string.  Required for SDK-supplied indexes; must be omitted for KMS-backed indexes (the service resolves the KEK via the index's KMSBlob).
-	IndexKey NullableString `json:"index_key,omitempty"`
-	QueryVectors NullableQueryRequestQueryVectors `json:"query_vectors,omitempty"`
-	// Text-based content used for semantic search.
-	QueryContents NullableString `json:"query_contents,omitempty"`
+	// Name of the collection. Required (or its deprecated alias `index_name`).
+	CollectionName *string `json:"collection_name,omitempty" validate:"regexp=^[A-Za-z0-9._-]+$"`
+	// 32-byte encryption key as hex string.  Required for collections created with an encryption key; must be omitted for KMS-backed collections (the service resolves the KEK via the collection's KMS envelope).
+	EncryptionKey NullableString                   `json:"encryption_key,omitempty"`
+	QueryVectors  NullableQueryRequestQueryVectors `json:"query_vectors,omitempty"`
+	// Text for the service to embed and search with, in place of `query_vectors`. Requires a collection created with an `embedding_model`. Send exactly one of `query_vectors` and `query_document`.
+	QueryDocument NullableString `json:"query_document,omitempty"`
 	// Number of nearest neighbors to return for each query. Defaults to 100; at most 10000.
 	TopK NullableInt32 `json:"top_k,omitempty"`
 	// Number of lists to probe during the query. Defaults to auto.
@@ -50,21 +48,18 @@ type QueryRequest struct {
 	RerankMult NullableInt32 `json:"rerank_mult,omitempty"`
 	// Whether to use greedy search. Defaults to False.
 	Greedy NullableBool `json:"greedy,omitempty"`
-	// Metadata filters as a JSON object. Operators: `$eq`, `$ne`, `$in`, `$nin`, `$exists`, `$gt`, `$gte`, `$lt`, `$lte`, `$regex`, `$contains`, combined with `$and` / `$or` / `$nor` / `$not`. Filtering works on any metadata field; the index's `metadata_schema` only decides how a filter is resolved — fields marked `filterable` (the default) are answered from the inverted index, and `$regex` / `$contains` are answered from the regex dictionary on `pattern` fields. Anything else falls back to a post-filter over the decrypted metadata, which is correct but slower. Dates have no native type: store and filter them as epoch milliseconds.
+	// Metadata filters as a JSON object. Operators: `$eq`, `$ne`, `$in`, `$nin`, `$exists`, `$gt`, `$gte`, `$lt`, `$lte`, `$regex`, `$contains`, combined with `$and` / `$or` / `$nor` / `$not`. Filtering works on any metadata field; the collection's `metadata_schema` only decides how a filter is resolved — fields marked `filterable` (the default) are answered from the inverted index, and `$regex` / `$contains` are answered from the regex dictionary on `pattern` fields. Anything else falls back to a post-filter over the decrypted metadata, which is correct but slower. Dates have no native type: store and filter them as epoch milliseconds.
 	Filters map[string]interface{} `json:"filters,omitempty"`
 	// List of additional fields to include in the response. Defaults to `[]` (only IDs are returned).
 	Include []string `json:"include,omitempty"`
 }
 
-type _QueryRequest QueryRequest
-
 // NewQueryRequest instantiates a new QueryRequest object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewQueryRequest(indexName string) *QueryRequest {
+func NewQueryRequest() *QueryRequest {
 	this := QueryRequest{}
-	this.IndexName = indexName
 	return &this
 }
 
@@ -108,6 +103,7 @@ func (o *QueryRequest) HasText() bool {
 func (o *QueryRequest) SetText(v string) {
 	o.Text.Set(&v)
 }
+
 // SetTextNil sets the value for Text to be an explicit nil
 func (o *QueryRequest) SetTextNil() {
 	o.Text.Set(nil)
@@ -216,6 +212,7 @@ func (o *QueryRequest) HasRequireAllTerms() bool {
 func (o *QueryRequest) SetRequireAllTerms(v bool) {
 	o.RequireAllTerms.Set(&v)
 }
+
 // SetRequireAllTermsNil sets the value for RequireAllTerms to be an explicit nil
 func (o *QueryRequest) SetRequireAllTermsNil() {
 	o.RequireAllTerms.Set(nil)
@@ -258,6 +255,7 @@ func (o *QueryRequest) HasAlpha() bool {
 func (o *QueryRequest) SetAlpha(v float32) {
 	o.Alpha.Set(&v)
 }
+
 // SetAlphaNil sets the value for Alpha to be an explicit nil
 func (o *QueryRequest) SetAlphaNil() {
 	o.Alpha.Set(nil)
@@ -300,6 +298,7 @@ func (o *QueryRequest) HasRrfK() bool {
 func (o *QueryRequest) SetRrfK(v float32) {
 	o.RrfK.Set(&v)
 }
+
 // SetRrfKNil sets the value for RrfK to be an explicit nil
 func (o *QueryRequest) SetRrfKNil() {
 	o.RrfK.Set(nil)
@@ -342,6 +341,7 @@ func (o *QueryRequest) HasWindowMult() bool {
 func (o *QueryRequest) SetWindowMult(v int32) {
 	o.WindowMult.Set(&v)
 }
+
 // SetWindowMultNil sets the value for WindowMult to be an explicit nil
 func (o *QueryRequest) SetWindowMultNil() {
 	o.WindowMult.Set(nil)
@@ -352,70 +352,79 @@ func (o *QueryRequest) UnsetWindowMult() {
 	o.WindowMult.Unset()
 }
 
-// GetIndexName returns the IndexName field value
-func (o *QueryRequest) GetIndexName() string {
-	if o == nil {
+// GetCollectionName returns the CollectionName field value if set, zero value otherwise.
+func (o *QueryRequest) GetCollectionName() string {
+	if o == nil || IsNil(o.CollectionName) {
 		var ret string
 		return ret
 	}
-
-	return o.IndexName
+	return *o.CollectionName
 }
 
-// GetIndexNameOk returns a tuple with the IndexName field value
+// GetCollectionNameOk returns a tuple with the CollectionName field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *QueryRequest) GetIndexNameOk() (*string, bool) {
-	if o == nil {
+func (o *QueryRequest) GetCollectionNameOk() (*string, bool) {
+	if o == nil || IsNil(o.CollectionName) {
 		return nil, false
 	}
-	return &o.IndexName, true
+	return o.CollectionName, true
 }
 
-// SetIndexName sets field value
-func (o *QueryRequest) SetIndexName(v string) {
-	o.IndexName = v
-}
-
-// GetIndexKey returns the IndexKey field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *QueryRequest) GetIndexKey() string {
-	if o == nil || IsNil(o.IndexKey.Get()) {
-		var ret string
-		return ret
-	}
-	return *o.IndexKey.Get()
-}
-
-// GetIndexKeyOk returns a tuple with the IndexKey field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-// NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *QueryRequest) GetIndexKeyOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return o.IndexKey.Get(), o.IndexKey.IsSet()
-}
-
-// HasIndexKey returns a boolean if a field has been set.
-func (o *QueryRequest) HasIndexKey() bool {
-	if o != nil && o.IndexKey.IsSet() {
+// HasCollectionName returns a boolean if a field has been set.
+func (o *QueryRequest) HasCollectionName() bool {
+	if o != nil && !IsNil(o.CollectionName) {
 		return true
 	}
 
 	return false
 }
 
-// SetIndexKey gets a reference to the given NullableString and assigns it to the IndexKey field.
-func (o *QueryRequest) SetIndexKey(v string) {
-	o.IndexKey.Set(&v)
-}
-// SetIndexKeyNil sets the value for IndexKey to be an explicit nil
-func (o *QueryRequest) SetIndexKeyNil() {
-	o.IndexKey.Set(nil)
+// SetCollectionName gets a reference to the given string and assigns it to the CollectionName field.
+func (o *QueryRequest) SetCollectionName(v string) {
+	o.CollectionName = &v
 }
 
-// UnsetIndexKey ensures that no value is present for IndexKey, not even an explicit nil
-func (o *QueryRequest) UnsetIndexKey() {
-	o.IndexKey.Unset()
+// GetEncryptionKey returns the EncryptionKey field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *QueryRequest) GetEncryptionKey() string {
+	if o == nil || IsNil(o.EncryptionKey.Get()) {
+		var ret string
+		return ret
+	}
+	return *o.EncryptionKey.Get()
+}
+
+// GetEncryptionKeyOk returns a tuple with the EncryptionKey field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *QueryRequest) GetEncryptionKeyOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.EncryptionKey.Get(), o.EncryptionKey.IsSet()
+}
+
+// HasEncryptionKey returns a boolean if a field has been set.
+func (o *QueryRequest) HasEncryptionKey() bool {
+	if o != nil && o.EncryptionKey.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetEncryptionKey gets a reference to the given NullableString and assigns it to the EncryptionKey field.
+func (o *QueryRequest) SetEncryptionKey(v string) {
+	o.EncryptionKey.Set(&v)
+}
+
+// SetEncryptionKeyNil sets the value for EncryptionKey to be an explicit nil
+func (o *QueryRequest) SetEncryptionKeyNil() {
+	o.EncryptionKey.Set(nil)
+}
+
+// UnsetEncryptionKey ensures that no value is present for EncryptionKey, not even an explicit nil
+func (o *QueryRequest) UnsetEncryptionKey() {
+	o.EncryptionKey.Unset()
 }
 
 // GetQueryVectors returns the QueryVectors field value if set, zero value otherwise (both if not set or set to explicit null).
@@ -450,6 +459,7 @@ func (o *QueryRequest) HasQueryVectors() bool {
 func (o *QueryRequest) SetQueryVectors(v QueryRequestQueryVectors) {
 	o.QueryVectors.Set(&v)
 }
+
 // SetQueryVectorsNil sets the value for QueryVectors to be an explicit nil
 func (o *QueryRequest) SetQueryVectorsNil() {
 	o.QueryVectors.Set(nil)
@@ -460,46 +470,47 @@ func (o *QueryRequest) UnsetQueryVectors() {
 	o.QueryVectors.Unset()
 }
 
-// GetQueryContents returns the QueryContents field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *QueryRequest) GetQueryContents() string {
-	if o == nil || IsNil(o.QueryContents.Get()) {
+// GetQueryDocument returns the QueryDocument field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *QueryRequest) GetQueryDocument() string {
+	if o == nil || IsNil(o.QueryDocument.Get()) {
 		var ret string
 		return ret
 	}
-	return *o.QueryContents.Get()
+	return *o.QueryDocument.Get()
 }
 
-// GetQueryContentsOk returns a tuple with the QueryContents field value if set, nil otherwise
+// GetQueryDocumentOk returns a tuple with the QueryDocument field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *QueryRequest) GetQueryContentsOk() (*string, bool) {
+func (o *QueryRequest) GetQueryDocumentOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return o.QueryContents.Get(), o.QueryContents.IsSet()
+	return o.QueryDocument.Get(), o.QueryDocument.IsSet()
 }
 
-// HasQueryContents returns a boolean if a field has been set.
-func (o *QueryRequest) HasQueryContents() bool {
-	if o != nil && o.QueryContents.IsSet() {
+// HasQueryDocument returns a boolean if a field has been set.
+func (o *QueryRequest) HasQueryDocument() bool {
+	if o != nil && o.QueryDocument.IsSet() {
 		return true
 	}
 
 	return false
 }
 
-// SetQueryContents gets a reference to the given NullableString and assigns it to the QueryContents field.
-func (o *QueryRequest) SetQueryContents(v string) {
-	o.QueryContents.Set(&v)
-}
-// SetQueryContentsNil sets the value for QueryContents to be an explicit nil
-func (o *QueryRequest) SetQueryContentsNil() {
-	o.QueryContents.Set(nil)
+// SetQueryDocument gets a reference to the given NullableString and assigns it to the QueryDocument field.
+func (o *QueryRequest) SetQueryDocument(v string) {
+	o.QueryDocument.Set(&v)
 }
 
-// UnsetQueryContents ensures that no value is present for QueryContents, not even an explicit nil
-func (o *QueryRequest) UnsetQueryContents() {
-	o.QueryContents.Unset()
+// SetQueryDocumentNil sets the value for QueryDocument to be an explicit nil
+func (o *QueryRequest) SetQueryDocumentNil() {
+	o.QueryDocument.Set(nil)
+}
+
+// UnsetQueryDocument ensures that no value is present for QueryDocument, not even an explicit nil
+func (o *QueryRequest) UnsetQueryDocument() {
+	o.QueryDocument.Unset()
 }
 
 // GetTopK returns the TopK field value if set, zero value otherwise (both if not set or set to explicit null).
@@ -534,6 +545,7 @@ func (o *QueryRequest) HasTopK() bool {
 func (o *QueryRequest) SetTopK(v int32) {
 	o.TopK.Set(&v)
 }
+
 // SetTopKNil sets the value for TopK to be an explicit nil
 func (o *QueryRequest) SetTopKNil() {
 	o.TopK.Set(nil)
@@ -576,6 +588,7 @@ func (o *QueryRequest) HasNProbes() bool {
 func (o *QueryRequest) SetNProbes(v int32) {
 	o.NProbes.Set(&v)
 }
+
 // SetNProbesNil sets the value for NProbes to be an explicit nil
 func (o *QueryRequest) SetNProbesNil() {
 	o.NProbes.Set(nil)
@@ -618,6 +631,7 @@ func (o *QueryRequest) HasRerankMult() bool {
 func (o *QueryRequest) SetRerankMult(v int32) {
 	o.RerankMult.Set(&v)
 }
+
 // SetRerankMultNil sets the value for RerankMult to be an explicit nil
 func (o *QueryRequest) SetRerankMultNil() {
 	o.RerankMult.Set(nil)
@@ -660,6 +674,7 @@ func (o *QueryRequest) HasGreedy() bool {
 func (o *QueryRequest) SetGreedy(v bool) {
 	o.Greedy.Set(&v)
 }
+
 // SetGreedyNil sets the value for Greedy to be an explicit nil
 func (o *QueryRequest) SetGreedyNil() {
 	o.Greedy.Set(nil)
@@ -736,7 +751,7 @@ func (o *QueryRequest) SetInclude(v []string) {
 }
 
 func (o QueryRequest) MarshalJSON() ([]byte, error) {
-	toSerialize,err := o.ToMap()
+	toSerialize, err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
 	}
@@ -766,15 +781,17 @@ func (o QueryRequest) ToMap() (map[string]interface{}, error) {
 	if o.WindowMult.IsSet() {
 		toSerialize["window_mult"] = o.WindowMult.Get()
 	}
-	toSerialize["index_name"] = o.IndexName
-	if o.IndexKey.IsSet() {
-		toSerialize["index_key"] = o.IndexKey.Get()
+	if !IsNil(o.CollectionName) {
+		toSerialize["collection_name"] = o.CollectionName
+	}
+	if o.EncryptionKey.IsSet() {
+		toSerialize["encryption_key"] = o.EncryptionKey.Get()
 	}
 	if o.QueryVectors.IsSet() {
 		toSerialize["query_vectors"] = o.QueryVectors.Get()
 	}
-	if o.QueryContents.IsSet() {
-		toSerialize["query_contents"] = o.QueryContents.Get()
+	if o.QueryDocument.IsSet() {
+		toSerialize["query_document"] = o.QueryDocument.Get()
 	}
 	if o.TopK.IsSet() {
 		toSerialize["top_k"] = o.TopK.Get()
@@ -795,43 +812,6 @@ func (o QueryRequest) ToMap() (map[string]interface{}, error) {
 		toSerialize["include"] = o.Include
 	}
 	return toSerialize, nil
-}
-
-func (o *QueryRequest) UnmarshalJSON(data []byte) (err error) {
-	// This validates that all required properties are included in the JSON object
-	// by unmarshalling the object into a generic map with string keys and checking
-	// that every required field exists as a key in the generic map.
-	requiredProperties := []string{
-		"index_name",
-	}
-
-	allProperties := make(map[string]interface{})
-
-	err = json.Unmarshal(data, &allProperties)
-
-	if err != nil {
-		return err;
-	}
-
-	for _, requiredProperty := range(requiredProperties) {
-		if _, exists := allProperties[requiredProperty]; !exists {
-			return fmt.Errorf("no value given for required property %v", requiredProperty)
-		}
-	}
-
-	varQueryRequest := _QueryRequest{}
-
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	
-	err = decoder.Decode(&varQueryRequest)
-
-	if err != nil {
-		return err
-	}
-
-	*o = QueryRequest(varQueryRequest)
-
-	return err
 }
 
 type NullableQueryRequest struct {
@@ -869,5 +849,3 @@ func (v *NullableQueryRequest) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }
-
-

@@ -100,7 +100,7 @@ jobs:
           export-env: false
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_TOKEN }}
-          CYBORGDB_API_KEY: "op://CyborgDB/CyborgDB Dev/CYBORGDB_API_KEY"
+          CYBORGDB_LICENSE_KEY: "op://CyborgDB/CyborgDB Dev/CYBORGDB_API_KEY"
           CONFORMANCE_LOG_KEY: "op://CyborgDB/CyborgDB Dev/CONFORMANCE_LOG_KEY"
           BYOK_AWS_ACCESS_KEY_ID: "op://CyborgDB/CyborgDB Dev/BYOK_AWS_ACCESS_KEY_ID"
           BYOK_AWS_SECRET_ACCESS_KEY: "op://CyborgDB/CyborgDB Dev/BYOK_AWS_SECRET_ACCESS_KEY"
@@ -159,7 +159,7 @@ jobs:
         env:
           ADAPTER: >-
             env -u CONFORMANCE_LOG_KEY -u GH_TOKEN -u CYBORGDB_TESTS_SERVICE_API_KEY
-            -u CYBORGDB_API_KEY -u AWS_ACCESS_KEY_ID
+            -u CYBORGDB_LICENSE_KEY -u AWS_ACCESS_KEY_ID
             -u AWS_SECRET_ACCESS_KEY -u CYBORGDB_BYOK_ROLE_ARN -u CYBORGDB_BYOK_EXTERNAL_ID
             -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL
             -u ACTIONS_RUNTIME_TOKEN
@@ -175,8 +175,7 @@ jobs:
           OUT_DIR: ${{ runner.temp }}/conformance-out
           GH_TOKEN: ${{ secrets.CYBORGDB_TESTS_TOKEN }}
           CONFORMANCE_LOG_KEY: ${{ steps.run-secrets.outputs.CONFORMANCE_LOG_KEY }}
-          CYBORGDB_API_KEY: ${{ steps.run-secrets.outputs.CYBORGDB_API_KEY }}
-          CYBORGDB_TESTS_SERVICE_API_KEY: ${{ steps.run-secrets.outputs.CYBORGDB_API_KEY }}
+          CYBORGDB_LICENSE_KEY: ${{ steps.run-secrets.outputs.CYBORGDB_LICENSE_KEY }}
           CYBORGDB_KMS_NAME_REAL: aws-kms-self-test
           CYBORGDB_KMS_NAME_SM: aws-secrets-self-test
           CYBORGDB_CONFIG_FILE: ${{ runner.temp }}/cyborgdb.yaml
@@ -188,6 +187,12 @@ jobs:
           # The static BYOK key must not be combined with the OIDC session token
           # left in the env by the CodeArtifact step.
           unset AWS_SESSION_TOKEN
+          # The root key the runner starts the service with and hands to the SDK
+          # under test. Any non-empty value works and it is not the license key,
+          # so a fresh one per run keeps the license out of the SDK's process.
+          CYBORGDB_TESTS_SERVICE_API_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::$CYBORGDB_TESTS_SERVICE_API_KEY"
+          export CYBORGDB_TESTS_SERVICE_API_KEY
           cyborgdb-tests/tools/ci/sdk-conformance.sh
 
       # Only the encrypted bundle (conformance-logs.tar.gz.enc) is in OUT_DIR.

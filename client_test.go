@@ -30,9 +30,9 @@ func TestDeleteUserReturnsTypedError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	index := &EncryptedIndex{indexName: "idx", client: client.internal}
+	collection := &Collection{collectionName: "idx", client: client.internal}
 
-	err = index.DeleteUser(context.Background(), "abc")
+	err = collection.DeleteUser(context.Background(), "abc")
 	var notFound *NotFoundError
 	if !errors.As(err, &notFound) {
 		t.Fatalf("DeleteUser on 404 returned %T, want *NotFoundError", err)
@@ -42,18 +42,18 @@ func TestDeleteUserReturnsTypedError(t *testing.T) {
 	}
 }
 
-func TestCreateIndexNilParams(t *testing.T) {
+func TestCreateCollectionNilParams(t *testing.T) {
 	client, err := NewClient("http://localhost:8000", "test-key")
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	_, err = client.CreateIndex(context.Background(), nil)
+	_, err = client.CreateCollection(context.Background(), nil)
 	if !errors.Is(err, ErrNilParams) {
 		t.Errorf("errors.Is(err, ErrNilParams) = false for %v", err)
 	}
 	var validation *ValidationError
 	if !errors.As(err, &validation) {
-		t.Errorf("CreateIndex(nil) returned %T, want *ValidationError", err)
+		t.Errorf("CreateCollection(nil) returned %T, want *ValidationError", err)
 	}
 }
 
@@ -62,17 +62,17 @@ func TestCreateIndexNilParams(t *testing.T) {
 func TestBaseURLPathPrefixIsKept(t *testing.T) {
 	for _, prefix := range []string{"/cyborgdb", "/cyborgdb/", ""} {
 		t.Run(prefix, func(t *testing.T) {
-			srv, paths := statusServer(t, 200, `{"indexes":[]}`)
+			srv, paths := statusServer(t, 200, `{"collections":[]}`)
 			client, err := NewClient(srv.URL+prefix, "test-key")
 			if err != nil {
 				t.Fatalf("NewClient: %v", err)
 			}
-			if _, err := client.ListIndexes(context.Background()); err != nil {
-				t.Fatalf("ListIndexes: %v", err)
+			if _, err := client.ListCollections(context.Background()); err != nil {
+				t.Fatalf("ListCollections: %v", err)
 			}
-			want := "/cyborgdb/v1/indexes/list"
+			want := "/cyborgdb/v1/collections/list"
 			if prefix == "" {
-				want = "/v1/indexes/list"
+				want = "/v1/collections/list"
 			}
 			if len(*paths) != 1 || (*paths)[0] != want {
 				t.Errorf("request paths = %v, want [%s]", *paths, want)
@@ -126,8 +126,8 @@ func TestQueryMetadataAscendingOnTheWire(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewClient: %v", err)
 			}
-			index := &EncryptedIndex{indexName: "idx", client: client.internal}
-			if _, err := index.QueryMetadata(context.Background(), QueryMetadataParams{
+			collection := &Collection{collectionName: "idx", client: client.internal}
+			if _, err := collection.QueryMetadata(context.Background(), QueryMetadataParams{
 				OrderBy: "rank", Ascending: tc.ascending,
 			}); err != nil {
 				t.Fatalf("QueryMetadata: %v", err)
@@ -156,8 +156,8 @@ func TestBinaryQuerySendsRerankMult(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	index := &EncryptedIndex{indexName: "idx", client: client.internal}
-	_, _ = index.Query(context.Background(), BinaryQueryParams{
+	collection := &Collection{collectionName: "idx", client: client.internal}
+	_, _ = collection.Query(context.Background(), BinaryQueryParams{
 		QueryVectors: [][]float32{{0.1, 0.2}},
 		RerankMult:   Int32(4),
 	})

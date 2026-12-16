@@ -31,20 +31,20 @@ func createClient() (*cyborgdb.Client, error) {
 }
 
 // compTestIndex creates an isolated index for a comprehensive test with cleanup.
-func compTestIndex(t *testing.T) *cyborgdb.EncryptedIndex {
+func compTestIndex(t *testing.T) *cyborgdb.Collection {
 	t.Helper()
 	client, err := createClient()
 	if err != nil {
 		t.Fatalf("Failed to create client: %v", err)
 	}
 	metric := "euclidean"
-	index, err := client.CreateIndex(
+	index, err := client.CreateCollection(
 		context.Background(),
-		&cyborgdb.CreateIndexParams{
-			IndexName: generateUniqueName("comp_"),
-			IndexKey:  generateRandomKey(),
-			Dimension: int32Ptr(128),
-			Metric:    &metric,
+		&cyborgdb.CreateCollectionParams{
+			CollectionName: generateUniqueName("comp_"),
+			EncryptionKey:  generateRandomKey(),
+			Dimension:      int32Ptr(128),
+			Metric:         &metric,
 		},
 	)
 	if err != nil {
@@ -53,7 +53,7 @@ func compTestIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = index.DeleteIndex(ctx)
+		_ = index.DeleteCollection(ctx)
 	})
 	return index
 }
@@ -65,8 +65,8 @@ func compTestIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 func TestInvalidAPIKeyRejected(t *testing.T) {
 	// Catches: auth bypass, missing auth enforcement on server.
 	// A bad API key must be rejected on any mutating operation.
-	if os.Getenv("CYBORGDB_SERVICE_ROOT_KEY") == "" {
-		t.Skip("auth disabled (no CYBORGDB_SERVICE_ROOT_KEY) — the service accepts any key")
+	if os.Getenv("CYBORGDB_ROOT_API_KEY") == "" {
+		t.Skip("auth disabled (no CYBORGDB_ROOT_API_KEY) — the service accepts any key")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), baseTimeout)
 	defer cancel()
@@ -77,11 +77,11 @@ func TestInvalidAPIKeyRejected(t *testing.T) {
 	}
 
 	metric := "euclidean"
-	_, createErr := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: generateUniqueName("auth_test_"),
-		IndexKey:  generateRandomKey(),
-		Dimension: int32Ptr(128),
-		Metric:    &metric,
+	_, createErr := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName("auth_test_"),
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      int32Ptr(128),
+		Metric:         &metric,
 	})
 	if createErr == nil {
 		t.Fatal("Invalid API key was accepted — authentication is not enforced")
@@ -100,49 +100,49 @@ func TestMalformedRequestsRejected(t *testing.T) {
 
 	testCases := []struct {
 		name   string
-		params *cyborgdb.CreateIndexParams
+		params *cyborgdb.CreateCollectionParams
 	}{
 		{
 			"Negative dimension",
-			&cyborgdb.CreateIndexParams{
-				IndexName: generateUniqueName("neg_dim_"),
-				IndexKey:  generateRandomKey(),
-				Dimension: int32Ptr(-1),
-				Metric:    strPtr("euclidean"),
+			&cyborgdb.CreateCollectionParams{
+				CollectionName: generateUniqueName("neg_dim_"),
+				EncryptionKey:  generateRandomKey(),
+				Dimension:      int32Ptr(-1),
+				Metric:         strPtr("euclidean"),
 			},
 		},
 		{
 			"Invalid metric",
-			&cyborgdb.CreateIndexParams{
-				IndexName: generateUniqueName("bad_metric_"),
-				IndexKey:  generateRandomKey(),
-				Dimension: int32Ptr(128),
-				Metric:    strPtr("completely_invalid_metric"),
+			&cyborgdb.CreateCollectionParams{
+				CollectionName: generateUniqueName("bad_metric_"),
+				EncryptionKey:  generateRandomKey(),
+				Dimension:      int32Ptr(128),
+				Metric:         strPtr("completely_invalid_metric"),
 			},
 		},
 		{
 			"Empty index name",
-			&cyborgdb.CreateIndexParams{
-				IndexName: "",
-				IndexKey:  generateRandomKey(),
-				Dimension: int32Ptr(128),
-				Metric:    strPtr("euclidean"),
+			&cyborgdb.CreateCollectionParams{
+				CollectionName: "",
+				EncryptionKey:  generateRandomKey(),
+				Dimension:      int32Ptr(128),
+				Metric:         strPtr("euclidean"),
 			},
 		},
 		{
 			"Short key (8 bytes instead of 32)",
-			&cyborgdb.CreateIndexParams{
-				IndexName: generateUniqueName("short_key_"),
-				IndexKey:  make([]byte, 8),
-				Dimension: int32Ptr(128),
-				Metric:    strPtr("euclidean"),
+			&cyborgdb.CreateCollectionParams{
+				CollectionName: generateUniqueName("short_key_"),
+				EncryptionKey:  make([]byte, 8),
+				Dimension:      int32Ptr(128),
+				Metric:         strPtr("euclidean"),
 			},
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := client.CreateIndex(ctx, tc.params)
+			_, err := client.CreateCollection(ctx, tc.params)
 			if err == nil {
 				t.Errorf("Server accepted malformed request: %s", tc.name)
 			}
@@ -447,29 +447,29 @@ func TestDuplicateIndexNameRejected(t *testing.T) {
 	name := generateUniqueName("dup_test_")
 	key := generateRandomKey()
 	metric := "euclidean"
-	params := &cyborgdb.CreateIndexParams{
-		IndexName: name,
-		IndexKey:  key,
-		Dimension: int32Ptr(128),
-		Metric:    &metric,
+	params := &cyborgdb.CreateCollectionParams{
+		CollectionName: name,
+		EncryptionKey:  key,
+		Dimension:      int32Ptr(128),
+		Metric:         &metric,
 	}
 
-	index, err := client.CreateIndex(ctx, params)
+	index, err := client.CreateCollection(ctx, params)
 	if err != nil {
 		t.Fatalf("First CreateIndex failed: %v", err)
 	}
 	t.Cleanup(func() {
 		cleanCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	// Second create with same name must fail
-	_, dupErr := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: name,
-		IndexKey:  generateRandomKey(),
-		Dimension: int32Ptr(128),
-		Metric:    &metric,
+	_, dupErr := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: name,
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      int32Ptr(128),
+		Metric:         &metric,
 	})
 	if dupErr == nil {
 		t.Fatal("Server accepted duplicate index name — would silently overwrite existing data")
@@ -491,11 +491,11 @@ func TestWrongKeyCannotAccessData(t *testing.T) {
 	correctKey := generateRandomKey()
 	metric := "euclidean"
 
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: name,
-		IndexKey:  correctKey,
-		Dimension: int32Ptr(128),
-		Metric:    &metric,
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: name,
+		EncryptionKey:  correctKey,
+		Dimension:      int32Ptr(128),
+		Metric:         &metric,
 	})
 	if err != nil {
 		t.Fatalf("CreateIndex failed: %v", err)
@@ -503,7 +503,7 @@ func TestWrongKeyCannotAccessData(t *testing.T) {
 	t.Cleanup(func() {
 		cleanCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	// Upsert data with the correct key
@@ -518,7 +518,7 @@ func TestWrongKeyCannotAccessData(t *testing.T) {
 
 	// Try to load the same index with a wrong key
 	wrongKey := generateRandomKey()
-	_, loadErr := client.LoadIndex(ctx, name, wrongKey)
+	_, loadErr := client.LoadCollection(ctx, name, wrongKey)
 	if loadErr == nil {
 		t.Fatal("LoadIndex with wrong key succeeded — encryption key validation is broken")
 	}
@@ -738,22 +738,22 @@ func TestIndexCleanupErrorHandling(t *testing.T) {
 	}
 
 	metric := "euclidean"
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: generateUniqueName("cleanup_"),
-		IndexKey:  generateRandomKey(),
-		Dimension: int32Ptr(128),
-		Metric:    &metric,
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName("cleanup_"),
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      int32Ptr(128),
+		Metric:         &metric,
 	})
 	if err != nil {
 		t.Fatalf("CreateIndex failed: %v", err)
 	}
 
-	if delErr := index.DeleteIndex(ctx); delErr != nil {
+	if delErr := index.DeleteCollection(ctx); delErr != nil {
 		t.Fatalf("First DeleteIndex failed: %v", delErr)
 	}
 
 	// Deleting again must error.
-	if delErr := index.DeleteIndex(ctx); delErr == nil {
+	if delErr := index.DeleteCollection(ctx); delErr == nil {
 		t.Error("expected second DeleteIndex to fail, got nil error")
 	}
 }

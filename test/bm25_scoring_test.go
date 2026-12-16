@@ -21,7 +21,7 @@ const scoringDim = 4
 // seedTextIndex creates an untrained index whose only full-text field is
 // `body`, upserts rows, and waits for them to become visible. extra carries
 // optional create-time BM25 tuning.
-func seedTextIndex(t *testing.T, prefix string, rows [][2]string, extra func(*cyborgdb.CreateIndexParams)) *cyborgdb.EncryptedIndex {
+func seedTextIndex(t *testing.T, prefix string, rows [][2]string, extra func(*cyborgdb.CreateCollectionParams)) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	dim := int32(scoringDim)
@@ -29,24 +29,24 @@ func seedTextIndex(t *testing.T, prefix string, rows [][2]string, extra func(*cy
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	params := &cyborgdb.CreateIndexParams{
-		IndexName:  generateUniqueName(prefix),
-		IndexKey:   generateRandomKey(),
-		Dimension:  &dim,
-		Metric:     &metric,
-		TextFields: []string{"body"},
+	params := &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName(prefix),
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      &dim,
+		Metric:         &metric,
+		TextFields:     []string{"body"},
 	}
 	if extra != nil {
 		extra(params)
 	}
-	index, err := client.CreateIndex(ctx, params)
+	index, err := client.CreateCollection(ctx, params)
 	if err != nil {
 		t.Fatalf("CreateIndex failed: %v", err)
 	}
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	items := make(cyborgdb.VectorItems, len(rows))
@@ -67,7 +67,7 @@ func seedTextIndex(t *testing.T, prefix string, rows [][2]string, extra func(*cy
 }
 
 // textIDs is the set of ids matching a text query.
-func textIDs(t *testing.T, index *cyborgdb.EncryptedIndex, text string) map[string]bool {
+func textIDs(t *testing.T, index *cyborgdb.Collection, text string) map[string]bool {
 	t.Helper()
 	rows := queryMetaRows(t, index, cyborgdb.QueryMetadataParams{Text: &text})
 	out := make(map[string]bool, len(rows))
@@ -78,13 +78,13 @@ func textIDs(t *testing.T, index *cyborgdb.EncryptedIndex, text string) map[stri
 }
 
 // textRanked is the ids matching a text query, in returned (score) order.
-func textRanked(t *testing.T, index *cyborgdb.EncryptedIndex, text string) []string {
+func textRanked(t *testing.T, index *cyborgdb.Collection, text string) []string {
 	t.Helper()
 	return metaIDs(queryMetaRows(t, index, cyborgdb.QueryMetadataParams{Text: &text}))
 }
 
 // textScores maps id to BM25 score for a text query.
-func textScores(t *testing.T, index *cyborgdb.EncryptedIndex, text string) map[string]float32 {
+func textScores(t *testing.T, index *cyborgdb.Collection, text string) map[string]float32 {
 	t.Helper()
 	rows := queryMetaRows(t, index, cyborgdb.QueryMetadataParams{Text: &text})
 	out := make(map[string]float32, len(rows))
@@ -254,7 +254,7 @@ func TestBM25ScoringProperties(t *testing.T) {
 
 func TestBM25BZeroRemovesTheLengthPenalty(t *testing.T) {
 	defaultB := seedTextIndex(t, "bm25_tune_bdefault_", scoringDocs, nil)
-	noLength := seedTextIndex(t, "bm25_tune_bzero_", scoringDocs, func(p *cyborgdb.CreateIndexParams) {
+	noLength := seedTextIndex(t, "bm25_tune_bzero_", scoringDocs, func(p *cyborgdb.CreateCollectionParams) {
 		p.Bm25B = f64Ptr(0.0)
 	})
 
@@ -277,7 +277,7 @@ func TestBM25BZeroRemovesTheLengthPenalty(t *testing.T) {
 func TestBM25K1ZeroMakesScoringBinary(t *testing.T) {
 	// At k1=0 the tf component collapses to presence/absence.
 	defaultK1 := seedTextIndex(t, "bm25_tune_kdefault_", scoringDocs, nil)
-	binary := seedTextIndex(t, "bm25_tune_kzero_", scoringDocs, func(p *cyborgdb.CreateIndexParams) {
+	binary := seedTextIndex(t, "bm25_tune_kzero_", scoringDocs, func(p *cyborgdb.CreateCollectionParams) {
 		p.Bm25K1 = f64Ptr(0.0)
 	})
 
@@ -306,7 +306,7 @@ var lifecycleRows = [][2]string{
 
 // lifecycleIndex seeds lifecycleRows with basis vectors so each document is
 // independently addressable.
-func lifecycleIndex(t *testing.T) *cyborgdb.EncryptedIndex {
+func lifecycleIndex(t *testing.T) *cyborgdb.Collection {
 	t.Helper()
 	return seedTextIndex(t, "bm25_lifecycle_", lifecycleRows, nil)
 }

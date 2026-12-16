@@ -39,7 +39,7 @@ const (
 
 // trainedFixture is the shared 75k trained index.
 type trainedFixture struct {
-	index   *cyborgdb.EncryptedIndex
+	index   *cyborgdb.Collection
 	data    *cyborgdb.SampleDataset
 	ids     []string
 	queries [][]float32
@@ -52,7 +52,7 @@ var (
 	trainedErr  string
 	// trainedIndex is set as soon as the index exists, so cleanup can reach it
 	// even when the build fails partway.
-	trainedIndex *cyborgdb.EncryptedIndex
+	trainedIndex *cyborgdb.Collection
 )
 
 // getTrainedIndex builds the fixture on first use. Every test in this file
@@ -76,7 +76,7 @@ func cleanupTrainedIndex() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	_ = trainedIndex.DeleteIndex(ctx)
+	_ = trainedIndex.DeleteCollection(ctx)
 }
 
 // buildTrainedIndex loads the dataset, upserts it in batches, and waits for
@@ -101,12 +101,12 @@ func buildTrainedIndex() (*trainedFixture, string) {
 	// `fruits` derives from the dataset's `list` field: ten terms, each in ~35%
 	// of documents. Marking `string` full_text instead would make it
 	// non-filterable and break the example-filter test below.
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName:  generateUniqueName("trained_"),
-		IndexKey:   generateRandomKey(),
-		Dimension:  &dim,
-		Metric:     &metric,
-		TextFields: []string{"fruits"},
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName("trained_"),
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      &dim,
+		Metric:         &metric,
+		TextFields:     []string{"fruits"},
 	})
 	if err != nil {
 		return nil, "CreateIndex failed: " + err.Error()

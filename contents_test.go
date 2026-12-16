@@ -27,7 +27,7 @@ func TestContentsInvalidBytesDoNotMarshal(t *testing.T) {
 
 func TestUpsertSendsBytesContentsAsText(t *testing.T) {
 	srv, rec := recordServer(t, 200, `{"status":"success","message":"ok"}`)
-	index, _ := keyedIndex(t, srv.URL)
+	index, _ := keyedCollection(t, srv.URL)
 
 	b := []byte("alpha")
 	item := VectorItem{Id: "a", Vector: []float32{1, 0}}
@@ -40,8 +40,8 @@ func TestUpsertSendsBytesContentsAsText(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("sent items = %v, want one", rec.Body["items"])
 	}
-	if got := items[0].(map[string]any)["contents"]; got != "alpha" {
-		t.Errorf("sent contents = %v, want \"alpha\"", got)
+	if got := items[0].(map[string]any)["document"]; got != "alpha" {
+		t.Errorf("sent document = %v, want \"alpha\"", got)
 	}
 }
 
@@ -64,7 +64,7 @@ func TestUpsertRejectsNonUTF8Contents(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, rec := recordServer(t, 200, `{"status":"success","message":"ok"}`)
-			index, _ := keyedIndex(t, srv.URL)
+			index, _ := keyedCollection(t, srv.URL)
 
 			err := index.Upsert(context.Background(), tc.input)
 			var verr *ValidationError

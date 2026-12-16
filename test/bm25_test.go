@@ -77,7 +77,7 @@ func isSubset(got, want []string) bool {
 // bm25Index creates an untrained index with a full-text `body` field, a
 // filterable `topic` field, and custom BM25 tuning (k1=1.5, b=0.7), then
 // upserts bm25Docs. Mirrors test_bm25.py's TestBM25.setUp.
-func bm25Index(t *testing.T) *cyborgdb.EncryptedIndex {
+func bm25Index(t *testing.T) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	name := generateUniqueName("bm25_")
@@ -86,9 +86,9 @@ func bm25Index(t *testing.T) *cyborgdb.EncryptedIndex {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName:      name,
-		IndexKey:       generateRandomKey(),
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: name,
+		EncryptionKey:  generateRandomKey(),
 		Dimension:      &dim,
 		Metric:         &metric,
 		MetadataSchema: map[string]cyborgdb.MetadataFieldPolicy{"topic": {Filterable: boolPtr(true)}},
@@ -102,7 +102,7 @@ func bm25Index(t *testing.T) *cyborgdb.EncryptedIndex {
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	vectors := generateRandomVectors(len(bm25Docs), bm25Dim)
@@ -126,7 +126,7 @@ func bm25Index(t *testing.T) *cyborgdb.EncryptedIndex {
 }
 
 // queryMetaRows runs QueryMetadata and returns the Results rows, failing on error.
-func queryMetaRows(t *testing.T, index *cyborgdb.EncryptedIndex, params cyborgdb.QueryMetadataParams) []cyborgdb.MetadataResult {
+func queryMetaRows(t *testing.T, index *cyborgdb.Collection, params cyborgdb.QueryMetadataParams) []cyborgdb.MetadataResult {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -568,7 +568,7 @@ var bm25FilterRows = []bm25FilterRow{
 var quantumAnyField = []string{"a", "b", "c"}
 var quantumInTitle = []string{"a", "c"}
 
-func bm25FilterIndex(t *testing.T) *cyborgdb.EncryptedIndex {
+func bm25FilterIndex(t *testing.T) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	name := generateUniqueName("bm25_filter_")
@@ -577,9 +577,9 @@ func bm25FilterIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName:      name,
-		IndexKey:       generateRandomKey(),
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: name,
+		EncryptionKey:  generateRandomKey(),
 		Dimension:      &dim,
 		Metric:         &metric,
 		MetadataSchema: map[string]cyborgdb.MetadataFieldPolicy{"lang": {Filterable: boolPtr(true)}},
@@ -591,7 +591,7 @@ func bm25FilterIndex(t *testing.T) *cyborgdb.EncryptedIndex {
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	vectors := generateRandomVectors(len(bm25FilterRows), bm25Dim)
@@ -693,7 +693,7 @@ func TestBM25FieldWeightsFlipTheTopResult(t *testing.T) {
 
 // -- An index with no full_text field: BM25 is absent, not empty ------- //
 
-func bm25NoneIndex(t *testing.T) *cyborgdb.EncryptedIndex {
+func bm25NoneIndex(t *testing.T) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	index, _ := newIsolatedIndex(t, client, "bm25_none", int32(bm25Dim))
@@ -754,7 +754,7 @@ func TestBM25MetadataResultShape(t *testing.T) {
 // assert Go accepts it.
 
 // policyIndex creates an index with the given schema/sugar and returns it.
-func policyIndex(t *testing.T, apply func(*cyborgdb.CreateIndexParams)) *cyborgdb.EncryptedIndex {
+func policyIndex(t *testing.T, apply func(*cyborgdb.CreateCollectionParams)) *cyborgdb.Collection {
 	t.Helper()
 	client := newIsolatedClient(t)
 	dim := int32(bm25Dim)
@@ -762,27 +762,27 @@ func policyIndex(t *testing.T, apply func(*cyborgdb.CreateIndexParams)) *cyborgd
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	params := &cyborgdb.CreateIndexParams{
-		IndexName: generateUniqueName("policy_"),
-		IndexKey:  generateRandomKey(),
-		Dimension: &dim,
-		Metric:    &metric,
+	params := &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName("policy_"),
+		EncryptionKey:  generateRandomKey(),
+		Dimension:      &dim,
+		Metric:         &metric,
 	}
 	apply(params)
-	index, err := client.CreateIndex(ctx, params)
+	index, err := client.CreateCollection(ctx, params)
 	if err != nil {
 		t.Fatalf("CreateIndex failed: %v", err)
 	}
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 	return index
 }
 
 // assertFullTextPolicy checks the field resolved to full_text and nothing else.
-func assertFullTextPolicy(t *testing.T, index *cyborgdb.EncryptedIndex, field string) {
+func assertFullTextPolicy(t *testing.T, index *cyborgdb.Collection, field string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -806,7 +806,7 @@ func assertFullTextPolicy(t *testing.T, index *cyborgdb.EncryptedIndex, field st
 }
 
 func TestPolicyFullTextAloneIsAccepted(t *testing.T) {
-	index := policyIndex(t, func(p *cyborgdb.CreateIndexParams) {
+	index := policyIndex(t, func(p *cyborgdb.CreateCollectionParams) {
 		p.MetadataSchema = map[string]cyborgdb.MetadataFieldPolicy{
 			"title": {FullText: boolPtr(true)},
 		}
@@ -817,7 +817,7 @@ func TestPolicyFullTextAloneIsAccepted(t *testing.T) {
 func TestPolicyFullTextWithFilterableSpelledOut(t *testing.T) {
 	// The workaround callers need in Python — and the anchor that makes the
 	// test above meaningful rather than a blanket "schemas are broken".
-	index := policyIndex(t, func(p *cyborgdb.CreateIndexParams) {
+	index := policyIndex(t, func(p *cyborgdb.CreateCollectionParams) {
 		p.MetadataSchema = map[string]cyborgdb.MetadataFieldPolicy{
 			"title": {FullText: boolPtr(true), Filterable: boolPtr(false)},
 		}
@@ -826,7 +826,7 @@ func TestPolicyFullTextWithFilterableSpelledOut(t *testing.T) {
 }
 
 func TestPolicyTextFieldsSugarIsEquivalent(t *testing.T) {
-	index := policyIndex(t, func(p *cyborgdb.CreateIndexParams) {
+	index := policyIndex(t, func(p *cyborgdb.CreateCollectionParams) {
 		p.TextFields = []string{"title"}
 	})
 	assertFullTextPolicy(t, index, "title")

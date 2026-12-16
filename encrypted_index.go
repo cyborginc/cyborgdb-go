@@ -1,6 +1,6 @@
-// encrypted_index.go provides the EncryptedIndex type for encrypted vector operations.
-// This file implements the main interface for working with encrypted vector indexes,
-// including CRUD operations, similarity search, and index management.
+// encrypted_index.go provides the Collection type for encrypted vector operations.
+// This file implements the main interface for working with encrypted collections,
+// including CRUD operations, similarity search, and collection management.
 package cyborgdb
 
 import (
@@ -18,6 +18,13 @@ import (
 const (
 	// float32ByteSize is the number of bytes in a float32.
 	float32ByteSize = 4
+
+	// The fields Get can include; includeContents is the deprecated name
+	// for includeDocument.
+	includeDocument = "document"
+	includeContents = "contents"
+	includeVector   = "vector"
+	includeMetadata = "metadata"
 )
 
 var (
@@ -26,8 +33,8 @@ var (
 	ErrQueryVectorsInvalidType = errors.New("queryVectors must be []float32 for single vector queries or [][]float32 for batch queries")
 
 	// ErrMissingQueryInput is returned when no query input is provided in QueryParams.
-	// At least one of QueryVector, BatchQueryVectors, or QueryContents must be specified.
-	ErrMissingQueryInput = errors.New("either queryVectors or queryContents must be provided")
+	// At least one of QueryVector, BatchQueryVectors, or QueryDocument must be specified.
+	ErrMissingQueryInput = errors.New("either queryVectors or queryDocument must be provided")
 
 	// ErrUnexpectedTrainingStatus is returned when the training status response format is unexpected.
 	ErrUnexpectedTrainingStatus = errors.New("unexpected training status response format")
@@ -51,12 +58,31 @@ var (
 	// ErrMetadataLengthMismatch is returned when metadata length doesn't match IDs length.
 	ErrMetadataLengthMismatch = errors.New("metadata length must match IDs length")
 
-	// ErrContentsLengthMismatch is returned when contents length doesn't match IDs length.
-	ErrContentsLengthMismatch = errors.New("contents length must match IDs length")
+	// ErrDocumentsLengthMismatch is returned when the number of documents
+	// doesn't match the number of IDs.
+	ErrDocumentsLengthMismatch = errors.New("documents length must match IDs length")
 
-	// ErrContentsNotUTF8 is returned when contents are not valid UTF-8. Contents
-	// are UTF-8 text over the service, so other bytes cannot round-trip.
-	ErrContentsNotUTF8 = errors.New("contents must be valid UTF-8")
+	// ErrContentsLengthMismatch is the former name of ErrDocumentsLengthMismatch.
+	//
+	// Deprecated: Use ErrDocumentsLengthMismatch, the same error.
+	ErrContentsLengthMismatch = ErrDocumentsLengthMismatch
+
+	// ErrDocumentNotUTF8 is returned when a document is not valid UTF-8.
+	// Documents are UTF-8 text over the service, so other bytes cannot
+	// round-trip.
+	ErrDocumentNotUTF8 = errors.New("document must be valid UTF-8")
+
+	// ErrContentsNotUTF8 is the former name of ErrDocumentNotUTF8.
+	//
+	// Deprecated: Use ErrDocumentNotUTF8, the same error.
+	ErrContentsNotUTF8 = ErrDocumentNotUTF8
+
+	// ErrDocumentAndContents is returned when a deprecated name is set
+	// together with its replacement: VectorItem's Contents with Document,
+	// BinaryUpsertParams' Contents with Documents, or QueryParams'
+	// QueryContents with QueryDocument. Set only the new one. A VectorItem
+	// whose Contents and Document hold the same text is accepted.
+	ErrDocumentAndContents = errors.New("the deprecated contents field is set together with its replacement document; set only the document")
 
 	// ErrUnsupportedUpsertType is returned when Upsert receives an unsupported input type.
 	ErrUnsupportedUpsertType = errors.New("unsupported upsert input type")
@@ -65,71 +91,82 @@ var (
 	ErrUnsupportedQueryType = errors.New("unsupported query input type")
 )
 
-// EncryptedIndex provides a handle for performing operations on an encrypted vector index.
+// Collection provides a handle for performing operations on an encrypted collection.
 //
-// This type encapsulates all the information needed to interact with a specific index,
-// including authentication credentials and cached metadata. It provides methods for:
+// This type encapsulates all the information needed to interact with a specific
+// collection, including authentication credentials. It provides methods for:
 //
 //   - Vector operations: Upsert, Query, Get, Delete
-//   - Index management: Train, DeleteIndex, ListIDs
-//   - Metadata access: GetIndexName, Describe, GetNumVectors, IsTrained
+//   - Collection management: Train, DeleteCollection, ListIDs
+//   - Metadata access: GetCollectionName, Describe, GetNumVectors, IsTrained
 //
 // All vector data is encrypted end-to-end using the provided encryption key
-// (or, for KMS-backed indexes, resolved server-side from the index's KMSBlob).
-// The index maintains a persistent connection to the CyborgDB service and
-// caches metadata to avoid unnecessary API calls.
+// (or, for a KMS-backed collection, resolved server-side from its KMS).
 //
-// Instances should be created via Client.CreateIndex() or Client.LoadIndex().
-type EncryptedIndex struct {
-	// indexName is the unique identifier for this index
-	indexName string
+// Instances should be created via Client.CreateCollection() or
+// Client.LoadCollection().
+type Collection struct {
+	// collectionName is the unique identifier for this collection
+	collectionName string
 
-	// indexKey is the hex-encoded encryption key for end-to-end encryption.
-	// nil for KMS-backed indexes where the service resolves the DEK from
-	// the stored KMSBlob.
-	indexKey *string
+	// encryptionKey is the hex-encoded encryption key for end-to-end
+	// encryption. nil for a KMS-backed collection, where the service
+	// resolves the key itself.
+	encryptionKey *string
 
 	// client provides access to the underlying API client
 	client *internal.Client
 }
 
-// indexKeyField builds the NullableString IndexKey field expected by the
-// generated request models. Returns the unset zero value when this index has
-// no SDK-held key (KMS-backed indexes), which serializes as "field omitted"
-// and lets the service resolve the DEK from the stored KMSBlob.
-func (e *EncryptedIndex) indexKeyField() internal.NullableString {
-	if e.indexKey == nil {
+// EncryptedIndex is the former name of Collection.
+//
+// Deprecated: Use Collection.
+type EncryptedIndex = Collection
+
+// encryptionKeyField builds the NullableString EncryptionKey field expected
+// by the generated request models. Returns the unset zero value when this
+// collection has no SDK-held key (KMS-backed), which serializes as "field
+// omitted" and lets the service resolve the key.
+func (e *Collection) encryptionKeyField() internal.NullableString {
+	if e.encryptionKey == nil {
 		return internal.NullableString{}
 	}
-	return *internal.NewNullableString(e.indexKey)
+	return *internal.NewNullableString(e.encryptionKey)
 }
 
-// describeIndex calls the describe endpoint for indexName. key carries the
-// NullableString IndexKey (unset for KMS-backed indexes). Callers add their own
-// error context.
-func describeIndex(ctx context.Context, client *internal.Client, indexName string, key internal.NullableString) (*internal.IndexInfo, error) {
-	req := internal.IndexOperationRequest{IndexName: indexName, IndexKey: key}
-	resp, httpResp, err := client.APIClient.DefaultAPI.DescribeIndex(ctx).
-		IndexOperationRequest(req).
+// describeCollection calls the describe endpoint for collectionName. key
+// carries the NullableString EncryptionKey (unset for a KMS-backed
+// collection). Callers add their own error context.
+func describeCollection(ctx context.Context, client *internal.Client, collectionName string, key internal.NullableString) (*internal.CollectionInfo, error) {
+	req := internal.CollectionOperationRequest{CollectionName: &collectionName, EncryptionKey: key}
+	resp, httpResp, err := client.APIClient.CollectionsAPI.DescribeCollection(ctx).
+		CollectionOperationRequest(req).
 		Execute()
 	return resp, translateHTTPError(httpResp, err)
 }
 
-// getTrainingStatus calls the training-status endpoint and keeps only the two
-// documented fields; the service's worker and queue internals stay out of the
-// public API. Callers add their own error context.
+// getTrainingStatus calls the training-status endpoint. TrainingIndexes
+// repeats TrainingCollections under its deprecated name. Callers add their
+// own error context.
 func getTrainingStatus(ctx context.Context, client *internal.Client) (*TrainingStatus, error) {
-	resp, httpResp, err := client.APIClient.DefaultAPI.GetTrainingStatus(ctx).Execute()
+	resp, httpResp, err := client.APIClient.CollectionsAPI.GetTrainingStatus(ctx).Execute()
 	if err != nil {
 		return nil, translateHTTPError(httpResp, err)
 	}
-	trainingIndexes := resp.GetTrainingIndexes()
-	if trainingIndexes == nil {
-		trainingIndexes = []string{}
+	training := resp.GetTrainingCollections()
+	if training == nil {
+		training = []string{}
+	}
+	queued := resp.GetQueuedCollections()
+	if queued == nil {
+		queued = []string{}
 	}
 	return &TrainingStatus{
-		TrainingIndexes:  trainingIndexes,
-		RetrainThreshold: resp.GetRetrainThreshold(),
+		TrainingCollections: training,
+		QueuedCollections:   queued,
+		CurrentlyTraining:   resp.GetCurrentlyTraining(),
+		WorkerRunning:       resp.GetWorkerRunning(),
+		TrainingIndexes:     append([]string{}, training...),
 	}, nil
 }
 
@@ -155,7 +192,7 @@ func nullableQueryOpts(topK int32, nProbes *int32, greedy *bool) (internal.Nulla
 // hybridNullables holds the BM25/hybrid text-leg knobs converted into the
 // Nullable/slice wire types shared by QueryRequest (single or batch) and
 // BinaryQueryRequest. Each unset knob stays at its Nullable zero value, which
-// serializes as "field omitted" — so an index without full-text fields keeps
+// serializes as "field omitted" — so a collection without full-text fields keeps
 // seeing text-free requests.
 type hybridNullables struct {
 	Text             internal.NullableString
@@ -206,15 +243,20 @@ func encodeVectorBatch(vectors [][]float32) (string, int32, error) {
 	return b64, int32(len(vectors[0])), nil
 }
 
-// GetIndexName returns the unique name of this index.
+// GetCollectionName returns the unique name of this collection.
 //
 // This is a cached value that doesn't require an API call.
 //
 // Returns:
-//   - string: The index name as specified during creation
-func (e *EncryptedIndex) GetIndexName() string { return e.indexName }
+//   - string: The collection name as specified during creation
+func (e *Collection) GetCollectionName() string { return e.collectionName }
 
-// IsTrained checks whether this index has been optimized through training.
+// GetIndexName returns the unique name of this collection.
+//
+// Deprecated: Use GetCollectionName.
+func (e *Collection) GetIndexName() string { return e.collectionName }
+
+// IsTrained checks whether this collection has been optimized through training.
 //
 // This method calls the describe endpoint to get the current training status,
 // matching the behavior of the Python and JavaScript SDKs.
@@ -223,55 +265,55 @@ func (e *EncryptedIndex) GetIndexName() string { return e.indexName }
 //   - ctx: Context for cancellation and timeouts
 //
 // Returns:
-//   - bool: true if the index has been trained, false otherwise
+//   - bool: true if the collection has been trained, false otherwise
 //   - error: Any error encountered during the status check
-func (e *EncryptedIndex) IsTrained(ctx context.Context) (bool, error) {
-	resp, err := describeIndex(ctx, e.client, e.indexName, e.indexKeyField())
+func (e *Collection) IsTrained(ctx context.Context) (bool, error) {
+	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return false, fmt.Errorf("failed to get index training status: %w", err)
+		return false, fmt.Errorf("failed to get collection training status: %w", err)
 	}
 	return resp.GetIsTrained(), nil
 }
 
-// IsTraining queries the server to check whether this index is currently being
+// IsTraining queries the server to check whether this collection is currently being
 // trained (e.g. by an auto-training trigger). It reflects live server state on
 // every call and holds no cached status, matching the Python SDK's is_training.
 //
 // Returns:
-//   - bool: true if the index is currently being trained, false otherwise
+//   - bool: true if the collection is currently being trained, false otherwise
 //   - error: Any error encountered during the status check
-func (e *EncryptedIndex) IsTraining(ctx context.Context) (bool, error) {
+func (e *Collection) IsTraining(ctx context.Context) (bool, error) {
 	status, err := getTrainingStatus(ctx, e.client)
 	if err != nil {
 		return false, fmt.Errorf("failed to get training status: %w", err)
 	}
 
-	for _, idx := range status.TrainingIndexes {
-		if idx == e.indexName {
+	for _, name := range status.TrainingCollections {
+		if name == e.collectionName {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// Dimension returns the vector dimensionality of this index.
+// Dimension returns the vector dimensionality of this collection.
 //
-// The value is 0 if the index was created without an explicit dimension and
+// The value is 0 if the collection was created without an explicit dimension and
 // the first upsert hasn't happened yet; otherwise it is the real dimension.
 // Each call queries the describe endpoint for live state.
 //
 // Returns:
 //   - int32: The vector dimension
 //   - error: Any error encountered during the lookup
-func (e *EncryptedIndex) Dimension(ctx context.Context) (int32, error) {
-	resp, err := describeIndex(ctx, e.client, e.indexName, e.indexKeyField())
+func (e *Collection) Dimension(ctx context.Context) (int32, error) {
+	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return 0, fmt.Errorf("failed to get index dimension: %w", err)
+		return 0, fmt.Errorf("failed to get collection dimension: %w", err)
 	}
 	return resp.GetDimension(), nil
 }
 
-// Metric returns the distance metric used by this index
+// Metric returns the distance metric used by this collection
 // ("euclidean", "cosine", or "squared_euclidean").
 //
 // Each call queries the describe endpoint for live state.
@@ -279,33 +321,33 @@ func (e *EncryptedIndex) Dimension(ctx context.Context) (int32, error) {
 // Returns:
 //   - string: The distance metric
 //   - error: Any error encountered during the lookup
-func (e *EncryptedIndex) Metric(ctx context.Context) (string, error) {
-	resp, err := describeIndex(ctx, e.client, e.indexName, e.indexKeyField())
+func (e *Collection) Metric(ctx context.Context) (string, error) {
+	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return "", fmt.Errorf("failed to get index metric: %w", err)
+		return "", fmt.Errorf("failed to get collection metric: %w", err)
 	}
 	return resp.GetMetric(), nil
 }
 
-// NLists returns the number of inverted lists for this index.
+// NLists returns the number of inverted lists for this collection.
 //
-// The value is 1 for untrained indexes and the trained cluster count after
+// The value is 1 for untrained collections and the trained cluster count after
 // Train. Each call queries the describe endpoint so post-training callers see
 // the updated value.
 //
 // Returns:
 //   - int32: The number of inverted lists
 //   - error: Any error encountered during the lookup
-func (e *EncryptedIndex) NLists(ctx context.Context) (int32, error) {
-	resp, err := describeIndex(ctx, e.client, e.indexName, e.indexKeyField())
+func (e *Collection) NLists(ctx context.Context) (int32, error) {
+	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return 0, fmt.Errorf("failed to get index n_lists: %w", err)
+		return 0, fmt.Errorf("failed to get collection n_lists: %w", err)
 	}
 	return resp.GetNLists(), nil
 }
 
 // MetadataSchema returns the per-field metadata indexing policy recorded at
-// create time, keyed by field name. Empty when the index uses the default
+// create time, keyed by field name. Empty when the collection uses the default
 // index-everything posture, or when the service predates the feature.
 //
 // Parameters:
@@ -314,10 +356,10 @@ func (e *EncryptedIndex) NLists(ctx context.Context) (int32, error) {
 // Returns:
 //   - map[string]MetadataFieldPolicy: The recorded policy, never nil
 //   - error: Any error encountered during the operation
-func (e *EncryptedIndex) MetadataSchema(ctx context.Context) (map[string]MetadataFieldPolicy, error) {
-	resp, err := describeIndex(ctx, e.client, e.indexName, e.indexKeyField())
+func (e *Collection) MetadataSchema(ctx context.Context) (map[string]MetadataFieldPolicy, error) {
+	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return nil, fmt.Errorf("failed to get index metadata_schema: %w", err)
+		return nil, fmt.Errorf("failed to get collection metadata_schema: %w", err)
 	}
 	schema := resp.GetMetadataSchema()
 	if schema == nil {
@@ -326,10 +368,10 @@ func (e *EncryptedIndex) MetadataSchema(ctx context.Context) (map[string]Metadat
 	return schema, nil
 }
 
-// BM25 returns the BM25 scorer config the index reports back — the K1/B tuning
-// parameters and the AnalyzerVersion — or nil when the index has no full-text
-// field. BM25 is opt-in and derived: an index with at least one FullText field
-// (see CreateIndexParams.TextFields) reports a config; one with none reports
+// BM25 returns the BM25 scorer config the collection reports back — the K1/B tuning
+// parameters and the AnalyzerVersion — or nil when the collection has no full-text
+// field. BM25 is opt-in and derived: a collection with at least one FullText field
+// (see CreateCollectionParams.TextFields) reports a config; one with none reports
 // nil. Mirrors the Python SDK's bm25 property.
 //
 // Each call queries the describe endpoint for live state.
@@ -340,10 +382,10 @@ func (e *EncryptedIndex) MetadataSchema(ctx context.Context) (map[string]Metadat
 // Returns:
 //   - *BM25Config: The scorer config, or nil when BM25 is not configured
 //   - error: Any error encountered during the lookup
-func (e *EncryptedIndex) BM25(ctx context.Context) (*BM25Config, error) {
-	resp, err := describeIndex(ctx, e.client, e.indexName, e.indexKeyField())
+func (e *Collection) BM25(ctx context.Context) (*BM25Config, error) {
+	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return nil, fmt.Errorf("failed to get index bm25 config: %w", err)
+		return nil, fmt.Errorf("failed to get collection bm25 config: %w", err)
 	}
 	config, ok := resp.GetBm25Ok()
 	if !ok || config == nil {
@@ -352,7 +394,7 @@ func (e *EncryptedIndex) BM25(ctx context.Context) (*BM25Config, error) {
 	return config, nil
 }
 
-// Describe returns this index's configuration and state in one call: name,
+// Describe returns this collection's configuration and state in one call: name,
 // type, dimension, metric, storage precision, n_lists, training state,
 // metadata schema, BM25 config, and embedding model. Mirrors the Python SDK's
 // describe.
@@ -364,26 +406,27 @@ func (e *EncryptedIndex) BM25(ctx context.Context) (*BM25Config, error) {
 //   - ctx: Context for cancellation and timeouts
 //
 // Returns:
-//   - *IndexDescription: The index's description; EmbeddingModel and BM25 are
-//     nil when the index has none, and MetadataSchema is never nil
+//   - *CollectionDescription: The collection's description; EmbeddingModel and BM25 are
+//     nil when the collection has none, and MetadataSchema is never nil
 //   - error: Any error encountered during the lookup
-func (e *EncryptedIndex) Describe(ctx context.Context) (*IndexDescription, error) {
-	resp, err := describeIndex(ctx, e.client, e.indexName, e.indexKeyField())
+func (e *Collection) Describe(ctx context.Context) (*CollectionDescription, error) {
+	resp, err := describeCollection(ctx, e.client, e.collectionName, e.encryptionKeyField())
 	if err != nil {
-		return nil, fmt.Errorf("failed to describe index: %w", err)
+		return nil, fmt.Errorf("failed to describe collection: %w", err)
 	}
 	return describeResponse(resp), nil
 }
 
 // describeResponse converts the describe endpoint's response into the public
-// IndexDescription, so generated models never leak out of the wrapper.
-func describeResponse(resp *internal.IndexInfo) *IndexDescription {
+// CollectionDescription, so generated models never leak out of the wrapper.
+func describeResponse(resp *internal.CollectionInfo) *CollectionDescription {
 	schema := resp.GetMetadataSchema()
 	if schema == nil {
 		schema = map[string]MetadataFieldPolicy{}
 	}
-	described := &IndexDescription{
-		IndexName:        resp.GetIndexName(),
+	described := &CollectionDescription{
+		CollectionName:   resp.GetCollectionName(),
+		IndexName:        resp.GetCollectionName(),
 		IndexType:        resp.GetIndexType(),
 		Dimension:        resp.GetDimension(),
 		Metric:           resp.GetMetric(),
@@ -401,7 +444,7 @@ func describeResponse(resp *internal.IndexInfo) *IndexDescription {
 	return described
 }
 
-// GetNumVectors returns the number of vectors stored in this index. Mirrors the
+// GetNumVectors returns the number of vectors stored in this collection. Mirrors the
 // Python SDK's get_num_vectors.
 //
 // Parameters:
@@ -410,10 +453,10 @@ func describeResponse(resp *internal.IndexInfo) *IndexDescription {
 // Returns:
 //   - int32: The vector count
 //   - error: Any error encountered during the lookup
-func (e *EncryptedIndex) GetNumVectors(ctx context.Context) (int32, error) {
-	req := internal.IndexOperationRequest{IndexName: e.indexName, IndexKey: e.indexKeyField()}
-	resp, httpResp, err := e.client.APIClient.DefaultAPI.NumVectors(ctx).
-		IndexOperationRequest(req).
+func (e *Collection) GetNumVectors(ctx context.Context) (int32, error) {
+	req := internal.CollectionOperationRequest{CollectionName: &e.collectionName, EncryptionKey: e.encryptionKeyField()}
+	resp, httpResp, err := e.client.APIClient.VectorsAPI.NumVectors(ctx).
+		CollectionOperationRequest(req).
 		Execute()
 	if err != nil {
 		return 0, fmt.Errorf("failed to get number of vectors: %w", translateHTTPError(httpResp, err))
@@ -421,17 +464,17 @@ func (e *EncryptedIndex) GetNumVectors(ctx context.Context) (int32, error) {
 	return resp.GetResult(), nil
 }
 
-// CreateUser mints a user API key scoped to this index.
+// CreateUser mints a user API key scoped to this collection.
 //
 // permissions must be a non-empty subset of {"read", "write"}. The grant is
 // enforced cryptographically by the service, not by a checked policy field.
 //
 // The returned CreatedUser.APIKey is provided exactly once and is never stored
 // by the service — capture it now, it cannot be recovered. The new user
-// authenticates by passing it as the apiKey to NewClient and needs no index
+// authenticates by passing it as the apiKey to NewClient and needs no encryption
 // key of their own.
 //
-// Requires the client to be using the index's root key.
+// Requires the client to be using the collection's root key.
 //
 // Parameters:
 //   - ctx: Context for cancellation and timeouts
@@ -440,15 +483,16 @@ func (e *EncryptedIndex) GetNumVectors(ctx context.Context) (int32, error) {
 // Returns:
 //   - *CreatedUser: The new user's ID and one-time API key
 //   - error: Any error encountered (e.g. not using the root key, or invalid permissions)
-func (e *EncryptedIndex) CreateUser(ctx context.Context, permissions []string) (*CreatedUser, error) {
-	// SDK-supplied-KEK indexes: the service needs the index key to unwrap the
-	// root DEK and re-wrap it under the new user's key. Like ListUsers and
-	// DeleteUser it travels in X-Index-Key, never the body. KMS-backed indexes
-	// resolve it server-side, so the header is left off.
-	request := e.client.APIClient.DefaultAPI.CreateUser(ctx, e.indexName).
+func (e *Collection) CreateUser(ctx context.Context, permissions []string) (*CreatedUser, error) {
+	// A collection created with an encryption key: the service needs the key
+	// to unwrap the root DEK and re-wrap it under the new user's key. Like
+	// ListUsers and DeleteUser it travels in X-Encryption-Key, never the body.
+	// A KMS-backed collection resolves it server-side, so the header is left
+	// off.
+	request := e.client.APIClient.UsersAPI.CreateUser(ctx, e.collectionName).
 		CreateUserRequest(internal.CreateUserRequest{Permissions: permissions})
-	if e.indexKey != nil {
-		request = request.XIndexKey(*e.indexKey)
+	if e.encryptionKey != nil {
+		request = request.XEncryptionKey(*e.encryptionKey)
 	}
 	resp, httpResp, err := request.Execute()
 	if err != nil {
@@ -457,22 +501,22 @@ func (e *EncryptedIndex) CreateUser(ctx context.Context, permissions []string) (
 	return &CreatedUser{UserID: resp.GetUserId(), APIKey: resp.GetApiKey()}, nil
 }
 
-// ListUsers lists the users provisioned for this index.
+// ListUsers lists the users provisioned for this collection.
 //
 // Permissions are derived from which wrapped keys exist for each user (the
 // cryptographic source of truth), not a stored field. Requires the client to
-// be using the index's root key.
+// be using the collection's root key.
 //
 // Parameters:
 //   - ctx: Context for cancellation and timeouts
 //
 // Returns:
-//   - []UserInfo: The index's users and their permissions
+//   - []UserInfo: The collection's users and their permissions
 //   - error: Any error encountered (e.g. not using the root key)
-func (e *EncryptedIndex) ListUsers(ctx context.Context) ([]UserInfo, error) {
-	request := e.client.APIClient.DefaultAPI.ListUsers(ctx, e.indexName)
-	if e.indexKey != nil {
-		request = request.XIndexKey(*e.indexKey)
+func (e *Collection) ListUsers(ctx context.Context) ([]UserInfo, error) {
+	request := e.client.APIClient.UsersAPI.ListUsers(ctx, e.collectionName)
+	if e.encryptionKey != nil {
+		request = request.XEncryptionKey(*e.encryptionKey)
 	}
 	resp, httpResp, err := request.Execute()
 	if err != nil {
@@ -485,11 +529,11 @@ func (e *EncryptedIndex) ListUsers(ctx context.Context) ([]UserInfo, error) {
 	return users, nil
 }
 
-// DeleteUser revokes a user, erasing their wrapped keys for this index.
+// DeleteUser revokes a user, erasing their wrapped keys for this collection.
 //
 // After this returns, the user's API key is rejected on the next request — the
 // service can no longer unwrap any key for them. Requires the client to be
-// using the index's root key.
+// using the collection's root key.
 //
 // Parameters:
 //   - ctx: Context for cancellation and timeouts
@@ -497,10 +541,10 @@ func (e *EncryptedIndex) ListUsers(ctx context.Context) ([]UserInfo, error) {
 //
 // Returns:
 //   - error: Any error encountered during deletion
-func (e *EncryptedIndex) DeleteUser(ctx context.Context, userID string) error {
-	request := e.client.APIClient.DefaultAPI.DeleteUser(ctx, e.indexName, userID)
-	if e.indexKey != nil {
-		request = request.XIndexKey(*e.indexKey)
+func (e *Collection) DeleteUser(ctx context.Context, userID string) error {
+	request := e.client.APIClient.UsersAPI.DeleteUser(ctx, e.collectionName, userID)
+	if e.encryptionKey != nil {
+		request = request.XEncryptionKey(*e.encryptionKey)
 	}
 	httpResp, err := request.Execute()
 	if err != nil {
@@ -509,7 +553,7 @@ func (e *EncryptedIndex) DeleteUser(ctx context.Context, userID string) error {
 	return nil
 }
 
-// Upsert inserts new vectors or updates existing ones in the index.
+// Upsert inserts new vectors or updates existing ones in the collection.
 //
 // Vector data is encrypted end-to-end before transmission. If a vector ID
 // already exists, it will be updated with the new vector data and metadata.
@@ -532,7 +576,7 @@ func (e *EncryptedIndex) DeleteUser(ctx context.Context, userID string) error {
 //		{Id: "doc1", Vector: []float32{0.1, 0.2, 0.3}, Metadata: map[string]interface{}{"type": "document"}},
 //		{Id: "doc2", Vector: []float32{0.4, 0.5, 0.6}},
 //	}
-//	err := index.Upsert(ctx, items)
+//	err := collection.Upsert(ctx, items)
 //
 // Example with BinaryUpsertParams:
 //
@@ -540,8 +584,8 @@ func (e *EncryptedIndex) DeleteUser(ctx context.Context, userID string) error {
 //		IDs:     []string{"doc1", "doc2"},
 //		Vectors: [][]float32{{0.1, 0.2, 0.3}, {0.4, 0.5, 0.6}},
 //	}
-//	err := index.Upsert(ctx, params)
-func (e *EncryptedIndex) Upsert(ctx context.Context, input UpsertInput) error {
+//	err := collection.Upsert(ctx, params)
+func (e *Collection) Upsert(ctx context.Context, input UpsertInput) error {
 	switch v := input.(type) {
 	case VectorItems:
 		return e.upsertItems(ctx, v)
@@ -554,14 +598,15 @@ func (e *EncryptedIndex) Upsert(ctx context.Context, input UpsertInput) error {
 }
 
 // upsertItems handles standard JSON format upserts.
-func (e *EncryptedIndex) upsertItems(ctx context.Context, items VectorItems) error {
+func (e *Collection) upsertItems(ctx context.Context, items VectorItems) error {
 	wire := make([]internal.VectorItem, len(items))
 	for i, item := range items {
-		// Check every field that is set, not only the one toWire sends: when
-		// both are set Bytes win, and an invalid String must not slip past.
+		// Check every Contents field that is set, not only the one toWire
+		// sends: when both are set Bytes win, and an invalid String must not
+		// slip past.
 		if c := item.Contents.Get(); c != nil &&
 			((c.Bytes != nil && !utf8.Valid(*c.Bytes)) || (c.String != nil && !utf8.ValidString(*c.String))) {
-			return newValidationError(fmt.Errorf("%w: item %d (id %q)", ErrContentsNotUTF8, i, item.Id))
+			return newValidationError(fmt.Errorf("%w: item %d (id %q)", ErrDocumentNotUTF8, i, item.Id))
 		}
 		item.Metadata = coerceMapDatetimes(item.Metadata)
 		w, err := item.toWire()
@@ -573,11 +618,11 @@ func (e *EncryptedIndex) upsertItems(ctx context.Context, items VectorItems) err
 		wire[i] = w
 	}
 	req := internal.UpsertRequest{
-		IndexName: e.indexName,
-		IndexKey:  e.indexKeyField(),
-		Items:     wire,
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
+		Items:          wire,
 	}
-	_, httpResp, err := e.client.APIClient.DefaultAPI.UpsertVectors(ctx).
+	_, httpResp, err := e.client.APIClient.VectorsAPI.UpsertVectors(ctx).
 		UpsertRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
@@ -606,8 +651,8 @@ func (e *EncryptedIndex) upsertItems(ctx context.Context, items VectorItems) err
 //		{0.4, 0.5, 0.6},
 //		{0.7, 0.8, 0.9},
 //	}
-//	err := index.UpsertVectors(ctx, ids, vectors, nil)
-func (e *EncryptedIndex) UpsertVectors(ctx context.Context, ids []string, vectors [][]float32, metadata []map[string]interface{}) error {
+//	err := collection.UpsertVectors(ctx, ids, vectors, nil)
+func (e *Collection) UpsertVectors(ctx context.Context, ids []string, vectors [][]float32, metadata []map[string]interface{}) error {
 	// Use binary format for efficiency
 	params := BinaryUpsertParams{
 		IDs:      ids,
@@ -626,9 +671,9 @@ func (e *EncryptedIndex) UpsertVectors(ctx context.Context, ids []string, vector
 // QueryParams supports:
 //   - Single vector query: Set QueryParams.QueryVector
 //   - Batch vector query: Set QueryParams.BatchQueryVectors
-//   - Content-based query: Set QueryParams.QueryContents (if supported by server)
+//   - Text query: Set QueryParams.QueryDocument (the collection needs an embedding model)
 //
-// The search uses the distance metric specified during index creation.
+// The search uses the distance metric specified when the collection was created.
 // Results are ordered by similarity (closest first) and can be filtered
 // by metadata using the Filters parameter.
 //
@@ -648,7 +693,7 @@ func (e *EncryptedIndex) UpsertVectors(ctx context.Context, ids []string, vector
 //		Include: []string{"metadata"},
 //		Filters: map[string]interface{}{"category": "document"},
 //	}
-//	results, err := index.Query(ctx, params)
+//	results, err := collection.Query(ctx, params)
 //
 // Example with BinaryQueryParams:
 //
@@ -656,8 +701,8 @@ func (e *EncryptedIndex) UpsertVectors(ctx context.Context, ids []string, vector
 //		QueryVectors: [][]float32{{0.1, 0.2, 0.3}, {0.4, 0.5, 0.6}},
 //		TopK: 10,
 //	}
-//	results, err := index.Query(ctx, params)
-func (e *EncryptedIndex) Query(ctx context.Context, input QueryInput) (*QueryResponse, error) {
+//	results, err := collection.Query(ctx, params)
+func (e *Collection) Query(ctx context.Context, input QueryInput) (*QueryResponse, error) {
 	switch v := input.(type) {
 	case QueryParams:
 		return e.queryParams(ctx, v)
@@ -670,17 +715,24 @@ func (e *EncryptedIndex) Query(ctx context.Context, input QueryInput) (*QueryRes
 }
 
 // queryParams handles standard format queries.
-func (e *EncryptedIndex) queryParams(ctx context.Context, params QueryParams) (*QueryResponse, error) {
+func (e *Collection) queryParams(ctx context.Context, params QueryParams) (*QueryResponse, error) {
+	queryDocument := params.QueryDocument
+	if params.QueryContents != nil {
+		if queryDocument != nil {
+			return nil, newValidationError(fmt.Errorf("%w: QueryContents and QueryDocument", ErrDocumentAndContents))
+		}
+		queryDocument = params.QueryContents
+	}
 	h := buildHybrid(params.Text, params.TextFields, params.TextFieldWeights, params.RequireAllTerms, params.Alpha, params.RrfK, params.WindowMult)
 
 	// One request type carries both shapes: query_vectors is a single vector
 	// or a batch of them. For binary format with large batches, use
 	// BinaryQueryParams instead.
 	req := internal.QueryRequest{
-		IndexName: e.indexName,
-		IndexKey:  e.indexKeyField(),
-		Filters:   coerceMapDatetimes(params.Filters),
-		Include:   params.Include,
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
+		Filters:        coerceMapDatetimes(params.Filters),
+		Include:        params.Include,
 	}
 
 	switch {
@@ -695,8 +747,8 @@ func (e *EncryptedIndex) queryParams(ctx context.Context, params QueryParams) (*
 	}
 
 	// Handle nullable fields
-	if params.QueryContents != nil {
-		req.QueryContents = *internal.NewNullableString(params.QueryContents)
+	if queryDocument != nil {
+		req.QueryDocument = *internal.NewNullableString(queryDocument)
 	}
 
 	req.TopK, req.NProbes, req.Greedy = nullableQueryOpts(params.TopK, params.NProbes, params.Greedy)
@@ -706,13 +758,13 @@ func (e *EncryptedIndex) queryParams(ctx context.Context, params QueryParams) (*
 	req.Text, req.TextFields, req.TextFieldWeights = h.Text, h.TextFields, h.TextFieldWeights
 	req.RequireAllTerms, req.Alpha, req.RrfK, req.WindowMult = h.RequireAllTerms, h.Alpha, h.RrfK, h.WindowMult
 
-	result, httpResp, err := e.client.APIClient.DefaultAPI.QueryVectors(ctx).
+	result, httpResp, err := e.client.APIClient.VectorsAPI.QueryVectors(ctx).
 		QueryRequest(req).
 		Execute()
 	return result, translateHTTPError(httpResp, err)
 }
 
-// Get retrieves specific vectors from the index by their IDs.
+// Get retrieves specific vectors from the collection by their IDs.
 //
 // This method allows efficient retrieval of vectors and their metadata
 // without performing similarity search. Useful for reconstructing original
@@ -722,8 +774,9 @@ func (e *EncryptedIndex) queryParams(ctx context.Context, params QueryParams) (*
 //   - ctx: Context for cancellation and timeouts
 //   - ids: Slice of vector IDs to retrieve
 //   - include: Fields to include in response. Allowed values: "vector",
-//     "contents", "metadata". Any other value is rejected by the server with
-//     a 422. Nil returns all three; an empty, non-nil slice returns only IDs.
+//     "document", "metadata"; "contents" is the deprecated name for
+//     "document". Any other value is rejected by the server with a 422. Nil
+//     returns all three; an empty, non-nil slice returns only IDs.
 //
 // Returns:
 //   - *GetResponse: Retrieved vectors with requested fields
@@ -733,15 +786,15 @@ func (e *EncryptedIndex) queryParams(ctx context.Context, params QueryParams) (*
 //
 //	ids := []string{"doc1", "doc2", "doc3"}
 //	include := []string{"vector", "metadata"}
-//	results, err := index.Get(ctx, ids, include)
-func (e *EncryptedIndex) Get(ctx context.Context, ids []string, include []string) (*GetResponse, error) {
+//	results, err := collection.Get(ctx, ids, include)
+func (e *Collection) Get(ctx context.Context, ids []string, include []string) (*GetResponse, error) {
 	req := internal.GetRequest{
-		IndexName: e.indexName,
-		IndexKey:  e.indexKeyField(),
-		Ids:       ids,
-		Include:   include,
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
+		Ids:            ids,
+		Include:        getInclude(include),
 	}
-	result, httpResp, err := e.client.APIClient.DefaultAPI.GetVectors(ctx).
+	result, httpResp, err := e.client.APIClient.VectorsAPI.GetVectors(ctx).
 		GetRequest(req).
 		Execute()
 	if err != nil {
@@ -750,11 +803,32 @@ func (e *EncryptedIndex) Get(ctx context.Context, ids []string, include []string
 	return result, nil
 }
 
-// Delete removes vectors from the index by their IDs.
+// getInclude is Get's include as the request sends it: nil becomes every
+// field, and the deprecated "contents" becomes "document", without
+// duplicates. An empty, non-nil slice stays empty (IDs only).
+func getInclude(include []string) []string {
+	if include == nil {
+		return []string{includeVector, includeDocument, includeMetadata}
+	}
+	sent := make([]string, 0, len(include))
+	seen := make(map[string]bool, len(include))
+	for _, field := range include {
+		if field == includeContents {
+			field = includeDocument
+		}
+		if !seen[field] {
+			seen[field] = true
+			sent = append(sent, field)
+		}
+	}
+	return sent
+}
+
+// Delete removes vectors from the collection by their IDs.
 //
 // This operation is irreversible. Deleted vectors are permanently removed
-// from the index and cannot be recovered. The operation succeeds even if
-// some IDs don't exist in the index.
+// from the collection and cannot be recovered. The operation succeeds even if
+// some IDs don't exist in the collection.
 //
 // Parameters:
 //   - ctx: Context for cancellation and timeouts
@@ -766,27 +840,27 @@ func (e *EncryptedIndex) Get(ctx context.Context, ids []string, include []string
 // Example:
 //
 //	ids := []string{"doc1", "doc2"}
-//	err := index.Delete(ctx, ids)
-func (e *EncryptedIndex) Delete(ctx context.Context, ids []string) error {
+//	err := collection.Delete(ctx, ids)
+func (e *Collection) Delete(ctx context.Context, ids []string) error {
 	req := internal.DeleteRequest{
-		IndexName: e.indexName,
-		IndexKey:  e.indexKeyField(),
-		Ids:       ids,
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
+		Ids:            ids,
 	}
-	_, httpResp, err := e.client.APIClient.DefaultAPI.DeleteVectors(ctx).
+	_, httpResp, err := e.client.APIClient.VectorsAPI.DeleteVectors(ctx).
 		DeleteRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
 }
 
-// Train optimizes the index for better query performance and accuracy.
+// Train optimizes the collection for better query performance and accuracy.
 //
 // Training analyzes the existing vectors to build internal data structures
 // that accelerate similarity search. This process can significantly improve
 // query speed and accuracy, especially for large datasets.
 //
 // Training is typically performed after upserting a substantial number of
-// vectors. The index remains usable during training, but performance may
+// vectors. The collection remains usable during training, but performance may
 // be suboptimal until training completes.
 //
 // All parameters are optional with sensible defaults. Use IsTrained or
@@ -806,12 +880,12 @@ func (e *EncryptedIndex) Delete(ctx context.Context, ids []string) error {
 //		BatchSize: &[]int32{1024}[0],  // Process 1024 vectors per batch
 //		MaxIters: &[]int32{200}[0],   // Allow up to 200 iterations
 //	}
-//	err := index.Train(ctx, params)
-func (e *EncryptedIndex) Train(ctx context.Context, params TrainParams) error {
+//	err := collection.Train(ctx, params)
+func (e *Collection) Train(ctx context.Context, params TrainParams) error {
 	// Create request with required fields
 	req := internal.TrainRequest{
-		IndexKey:  e.indexKeyField(),
-		IndexName: e.indexName,
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
 	}
 
 	// Set optional fields only if provided by the caller
@@ -838,17 +912,17 @@ func (e *EncryptedIndex) Train(ctx context.Context, params TrainParams) error {
 		req.NLists = *internal.NewNullableInt32(params.NLists)
 	}
 
-	_, httpResp, err := e.client.APIClient.DefaultAPI.TrainIndex(ctx).
+	_, httpResp, err := e.client.APIClient.CollectionsAPI.TrainCollection(ctx).
 		TrainRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
 }
 
-// DeleteIndex permanently destroys this index and all its data.
+// DeleteCollection permanently destroys this collection and all its data.
 //
 // This operation is irreversible and will delete all vectors, metadata,
-// and index structures. The index cannot be recovered after deletion.
-// The EncryptedIndex handle becomes invalid after this operation.
+// and index structures. The collection cannot be recovered after deletion.
+// The Collection handle becomes invalid after this operation.
 //
 // Parameters:
 //   - ctx: Context for cancellation and timeouts
@@ -860,40 +934,47 @@ func (e *EncryptedIndex) Train(ctx context.Context, params TrainParams) error {
 //
 // Example:
 //
-//	err := index.DeleteIndex(ctx)
-//	// index is now invalid and should not be used
-func (e *EncryptedIndex) DeleteIndex(ctx context.Context) error {
-	req := internal.IndexOperationRequest{
-		IndexName: e.indexName,
-		IndexKey:  e.indexKeyField(),
+//	err := collection.DeleteCollection(ctx)
+//	// collection is now invalid and should not be used
+func (e *Collection) DeleteCollection(ctx context.Context) error {
+	req := internal.CollectionOperationRequest{
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
 	}
-	_, httpResp, err := e.client.APIClient.DefaultAPI.DeleteIndex(ctx).
-		IndexOperationRequest(req).
+	_, httpResp, err := e.client.APIClient.CollectionsAPI.DeleteCollection(ctx).
+		CollectionOperationRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
 }
 
-// ListIDs retrieves all vector IDs currently stored in the index.
+// DeleteIndex permanently destroys this collection and all its data.
+//
+// Deprecated: Use DeleteCollection.
+func (e *Collection) DeleteIndex(ctx context.Context) error {
+	return e.DeleteCollection(ctx)
+}
+
+// ListIDs retrieves all vector IDs currently stored in the collection.
 //
 // This method provides a way to enumerate all vectors without retrieving
 // their actual vector data or metadata. Useful for administrative tasks,
 // data exploration, or building processing pipelines.
 //
-// For large indexes, this operation may take considerable time and return
+// For large collections, this operation may take considerable time and return
 // a large response. Consider implementing pagination if needed.
 //
 // Parameters:
 //   - ctx: Context for cancellation and timeouts
 //
 // Returns:
-//   - *ListIDsResponse: Contains all vector IDs and total count
+//   - *ListIDsResponse: Contains all vector IDs
 //   - error: Any error encountered during the operation
 //
 // Example:
 //
-//	response, err := index.ListIDs(ctx)
+//	response, err := collection.ListIDs(ctx)
 //	if err == nil {
-//		fmt.Printf("Index contains %d vectors\n", len(response.Ids))
+//		fmt.Printf("Collection contains %d vectors\n", len(response.Ids))
 //		for _, id := range response.Ids {
 //			fmt.Printf("Vector ID: %s\n", id)
 //		}
@@ -902,13 +983,13 @@ func (e *EncryptedIndex) DeleteIndex(ctx context.Context) error {
 // QueryMetadata finds items by metadata alone — no query vector, no distances.
 //
 // The filter is resolved entirely from the encrypted metadata index, so this
-// works on untrained indexes and never decrypts vectors. It is also the one
-// read path where the index's per-field MetadataSchema is enforced instead of
+// works on untrained collections and never decrypts vectors. It is also the one
+// read path where the collection's per-field MetadataSchema is enforced instead of
 // merely steering performance: $regex/$contains need a pattern field, and a
 // Filterable=false field cannot be filtered on. Both return an error — run the
 // same filter through Query with a vector if you need those.
 //
-// Passing params.Text adds a BM25 full-text leg (requires an index with at
+// Passing params.Text adds a BM25 full-text leg (requires a collection with at
 // least one full-text field). Results are then ranked by relevance and each
 // row in the response's Results carries a Score, in descending order; Filters
 // given alongside act as a pre-filter, and OrderBy is not supported with Text.
@@ -919,28 +1000,28 @@ func (e *EncryptedIndex) DeleteIndex(ctx context.Context) error {
 //     (BM25) knobs
 //
 // Returns:
-//   - *QueryMetadataResponse: Matching items (Results), their IDs, and count
-//   - error: Any error encountered, including a filter the index cannot resolve
+//   - *QueryMetadataResponse: Matching items (Results) and their IDs
+//   - error: Any error encountered, including a filter the collection cannot resolve
 //
 // Example:
 //
-//	res, err := index.QueryMetadata(ctx, cyborgdb.QueryMetadataParams{
+//	res, err := collection.QueryMetadata(ctx, cyborgdb.QueryMetadataParams{
 //		Filters:   map[string]interface{}{"title": map[string]interface{}{"$regex": "^intro"}},
 //		OrderBy:   "rank",
 //		Ascending: cyborgdb.Bool(false), // nil sorts ascending
 //		TopK:      10,
 //	})
-func (e *EncryptedIndex) QueryMetadata(ctx context.Context, params QueryMetadataParams) (*QueryMetadataResponse, error) {
+func (e *Collection) QueryMetadata(ctx context.Context, params QueryMetadataParams) (*QueryMetadataResponse, error) {
 	filters := coerceMapDatetimes(params.Filters)
 	if filters == nil {
 		filters = map[string]interface{}{}
 	}
 
 	req := internal.QueryMetadataRequest{
-		IndexName: e.indexName,
-		IndexKey:  e.indexKeyField(),
-		Filters:   filters,
-		Ascending: params.Ascending,
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
+		Filters:        filters,
+		Ascending:      params.Ascending,
 	}
 	// TopK and OrderBy are optional on the wire; sending their zero values
 	// would mean "return nothing" and "sort by the empty field name".
@@ -965,18 +1046,18 @@ func (e *EncryptedIndex) QueryMetadata(ctx context.Context, params QueryMetadata
 		req.RequireAllTerms = *internal.NewNullableBool(params.RequireAllTerms)
 	}
 
-	result, httpResp, err := e.client.APIClient.DefaultAPI.QueryMetadata(ctx).
+	result, httpResp, err := e.client.APIClient.VectorsAPI.QueryMetadata(ctx).
 		QueryMetadataRequest(req).
 		Execute()
 	return result, translateHTTPError(httpResp, err)
 }
 
-func (e *EncryptedIndex) ListIDs(ctx context.Context) (*ListIDsResponse, error) {
+func (e *Collection) ListIDs(ctx context.Context) (*ListIDsResponse, error) {
 	req := internal.ListIDsRequest{
-		IndexName: e.indexName,
-		IndexKey:  e.indexKeyField(),
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
 	}
-	result, httpResp, err := e.client.APIClient.DefaultAPI.ListIds(ctx).
+	result, httpResp, err := e.client.APIClient.VectorsAPI.ListIds(ctx).
 		ListIDsRequest(req).
 		Execute()
 	return result, translateHTTPError(httpResp, err)
@@ -1050,8 +1131,8 @@ func vectorsToBase64(vectors [][]float32) (string, error) {
 //			nil, // No metadata for doc3
 //		},
 //	}
-//	err := index.upsertBinary(ctx, params)
-func (e *EncryptedIndex) upsertBinary(ctx context.Context, params BinaryUpsertParams) error {
+//	err := collection.upsertBinary(ctx, params)
+func (e *Collection) upsertBinary(ctx context.Context, params BinaryUpsertParams) error {
 	if len(params.IDs) == 0 {
 		return newValidationError(ErrEmptyIDs)
 	}
@@ -1064,12 +1145,19 @@ func (e *EncryptedIndex) upsertBinary(ctx context.Context, params BinaryUpsertPa
 	if len(params.Metadata) > 0 && len(params.Metadata) != len(params.IDs) {
 		return newValidationError(fmt.Errorf("%w: got %d metadata and %d IDs", ErrMetadataLengthMismatch, len(params.Metadata), len(params.IDs)))
 	}
-	if len(params.Contents) > 0 && len(params.Contents) != len(params.IDs) {
-		return newValidationError(fmt.Errorf("%w: got %d contents and %d IDs", ErrContentsLengthMismatch, len(params.Contents), len(params.IDs)))
+	documents := params.Documents
+	if params.Contents != nil {
+		if documents != nil {
+			return newValidationError(fmt.Errorf("%w: Contents and Documents", ErrDocumentAndContents))
+		}
+		documents = params.Contents
 	}
-	for i, c := range params.Contents {
-		if !utf8.ValidString(c) {
-			return newValidationError(fmt.Errorf("%w: item %d (id %q)", ErrContentsNotUTF8, i, params.IDs[i]))
+	if len(documents) > 0 && len(documents) != len(params.IDs) {
+		return newValidationError(fmt.Errorf("%w: got %d documents and %d IDs", ErrDocumentsLengthMismatch, len(documents), len(params.IDs)))
+	}
+	for i, d := range documents {
+		if !utf8.ValidString(d) {
+			return newValidationError(fmt.Errorf("%w: item %d (id %q)", ErrDocumentNotUTF8, i, params.IDs[i]))
 		}
 	}
 
@@ -1098,27 +1186,27 @@ func (e *EncryptedIndex) upsertBinary(ctx context.Context, params BinaryUpsertPa
 		batch.Metadata = metadata
 	}
 
-	// Add contents if provided. Copy into a per-iteration local before taking
-	// its address (see the metadata note above).
-	if len(params.Contents) > 0 {
-		// An empty entry stays nil, which goes out as null: no contents for that vector.
-		contents := make([]*string, len(params.Contents))
-		for i := range params.Contents {
-			if params.Contents[i] != "" {
-				c := params.Contents[i]
-				contents[i] = &c
+	// Add documents if provided. Copy into a per-iteration local before
+	// taking its address.
+	if len(documents) > 0 {
+		// An empty entry stays nil, which goes out as null: no text for that vector.
+		sent := make([]*string, len(documents))
+		for i := range documents {
+			if documents[i] != "" {
+				d := documents[i]
+				sent[i] = &d
 			}
 		}
-		batch.Contents = contents
+		batch.Document = sent
 	}
 
 	req := internal.BinaryUpsertRequest{
-		IndexName: e.indexName,
-		IndexKey:  e.indexKeyField(),
-		Batch:     batch,
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
+		Batch:          batch,
 	}
 
-	_, httpResp, err := e.client.APIClient.DefaultAPI.UpsertVectorsBinary(ctx).
+	_, httpResp, err := e.client.APIClient.VectorsAPI.UpsertVectorsBinary(ctx).
 		BinaryUpsertRequest(req).
 		Execute()
 	return translateHTTPError(httpResp, err)
@@ -1143,8 +1231,8 @@ func (e *EncryptedIndex) upsertBinary(ctx context.Context, params BinaryUpsertPa
 //		QueryVectors: [][]float32{{0.1, 0.2, 0.3}, {0.4, 0.5, 0.6}},
 //		TopK: 10,
 //	}
-//	results, err := index.queryBinary(ctx, params)
-func (e *EncryptedIndex) queryBinary(ctx context.Context, params BinaryQueryParams) (*QueryResponse, error) {
+//	results, err := collection.queryBinary(ctx, params)
+func (e *Collection) queryBinary(ctx context.Context, params BinaryQueryParams) (*QueryResponse, error) {
 	if len(params.QueryVectors) == 0 {
 		return nil, newValidationError(ErrEmptyQueryVectors)
 	}
@@ -1162,11 +1250,11 @@ func (e *EncryptedIndex) queryBinary(ctx context.Context, params BinaryQueryPara
 	}
 
 	req := internal.BinaryQueryRequest{
-		IndexName: e.indexName,
-		IndexKey:  e.indexKeyField(),
-		Batch:     batch,
-		Filters:   coerceMapDatetimes(params.Filters),
-		Include:   params.Include,
+		CollectionName: &e.collectionName,
+		EncryptionKey:  e.encryptionKeyField(),
+		Batch:          batch,
+		Filters:        coerceMapDatetimes(params.Filters),
+		Include:        params.Include,
 	}
 
 	req.TopK, req.NProbes, req.Greedy = nullableQueryOpts(params.TopK, params.NProbes, params.Greedy)
@@ -1177,7 +1265,7 @@ func (e *EncryptedIndex) queryBinary(ctx context.Context, params BinaryQueryPara
 	req.Text, req.TextFields, req.TextFieldWeights = h.Text, h.TextFields, h.TextFieldWeights
 	req.RequireAllTerms, req.Alpha, req.RrfK, req.WindowMult = h.RequireAllTerms, h.Alpha, h.RrfK, h.WindowMult
 
-	result, httpResp, err := e.client.APIClient.DefaultAPI.QueryVectorsBinary(ctx).
+	result, httpResp, err := e.client.APIClient.VectorsAPI.QueryVectorsBinary(ctx).
 		BinaryQueryRequest(req).
 		Execute()
 	return result, translateHTTPError(httpResp, err)

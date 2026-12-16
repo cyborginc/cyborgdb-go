@@ -189,7 +189,7 @@ func (ds *SampleDataset) hydrate() {
 //	if err != nil {
 //	    log.Fatal(err)
 //	}
-//	err = index.Upsert(ctx, dataset.Items)
+//	err = collection.Upsert(ctx, dataset.Items)
 func LoadSampleDataset(name string) (*SampleDataset, error) {
 	return LoadSampleDatasetWithOptions(name, LoadSampleDatasetOptions{})
 }

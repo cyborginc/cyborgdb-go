@@ -22,7 +22,7 @@ import (
 // working on the next request.
 //
 // These run live against an RBAC-enabled, KMS-backed service. Both
-// CYBORGDB_SERVICE_ROOT_KEY and CYBORGDB_KMS_NAME must be set; if either is
+// CYBORGDB_ROOT_API_KEY and CYBORGDB_KMS_NAME must be set; if either is
 // missing the tests fail hard (rather than skipping) so a misconfigured
 // environment can't quietly drop RBAC coverage. The index must be KMS-backed
 // so user keys can resolve the index KEK server-side.
@@ -39,13 +39,13 @@ func rbacSeed() ([]string, [][]float32) {
 
 // rbacRootIndex creates a KMS-backed index owned by the root key, seeds it, and
 // registers cleanup. Fails the test if the RBAC env is not configured.
-func rbacRootIndex(t *testing.T) (*cyborgdb.EncryptedIndex, string) {
+func rbacRootIndex(t *testing.T) (*cyborgdb.Collection, string) {
 	t.Helper()
-	rootKey := os.Getenv("CYBORGDB_SERVICE_ROOT_KEY")
+	rootKey := os.Getenv("CYBORGDB_ROOT_API_KEY")
 	kmsName := os.Getenv("CYBORGDB_KMS_NAME_REAL")
 	var missing []string
 	if rootKey == "" {
-		missing = append(missing, "CYBORGDB_SERVICE_ROOT_KEY")
+		missing = append(missing, "CYBORGDB_ROOT_API_KEY")
 	}
 	if kmsName == "" {
 		missing = append(missing, "CYBORGDB_KMS_NAME")
@@ -53,10 +53,10 @@ func rbacRootIndex(t *testing.T) (*cyborgdb.EncryptedIndex, string) {
 	if len(missing) > 0 {
 		t.Skipf("RBAC tests require %s.\n"+
 			"These tests run against an RBAC-enabled, KMS-backed service:\n"+
-			"  - Start cyborgdb-service with CYBORGDB_SERVICE_ROOT_KEY set (this turns RBAC on)\n"+
+			"  - Start cyborgdb-service with CYBORGDB_ROOT_API_KEY set (this turns RBAC on)\n"+
 			"    and a kms.registry slot defined in its cyborgdb.yaml (provider aws or aws-kms,\n"+
 			"    which requires AWS BYOK credentials).\n"+
-			"  - Export CYBORGDB_SERVICE_ROOT_KEY (the same value as the server) and\n"+
+			"  - Export CYBORGDB_ROOT_API_KEY (the same value as the server) and\n"+
 			"    CYBORGDB_KMS_NAME (the registry slot name) into the test environment.",
 			strings.Join(missing, " and "))
 	}
@@ -73,10 +73,10 @@ func rbacRootIndex(t *testing.T) (*cyborgdb.EncryptedIndex, string) {
 	dim := int32(rbacDimension)
 	// KMS-backed (no index key): the service wraps the per-index KEK so user
 	// keys can resolve it server-side.
-	index, err := root.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: name,
-		KmsName:   &kmsName,
-		Dimension: &dim,
+	index, err := root.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: name,
+		KmsName:        &kmsName,
+		Dimension:      &dim,
 	})
 	if err != nil {
 		t.Fatalf("Failed to create KMS-backed index: %v", err)
@@ -84,7 +84,7 @@ func rbacRootIndex(t *testing.T) (*cyborgdb.EncryptedIndex, string) {
 	t.Cleanup(func() {
 		cleanCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 
 	ids, vectors := rbacSeed()
@@ -96,7 +96,7 @@ func rbacRootIndex(t *testing.T) (*cyborgdb.EncryptedIndex, string) {
 
 // rbacUserIndex loads the given index as a user (no index key — the service
 // resolves the KEK from the user's wrapped key).
-func rbacUserIndex(t *testing.T, apiKey, name string) *cyborgdb.EncryptedIndex {
+func rbacUserIndex(t *testing.T, apiKey, name string) *cyborgdb.Collection {
 	t.Helper()
 	client, err := cyborgdb.NewClient(testBaseURL(), apiKey)
 	if err != nil {
@@ -104,7 +104,7 @@ func rbacUserIndex(t *testing.T, apiKey, name string) *cyborgdb.EncryptedIndex {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	index, err := client.LoadIndex(ctx, name, nil)
+	index, err := client.LoadCollection(ctx, name, nil)
 	if err != nil {
 		t.Fatalf("Failed to load index as user: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestRBACListThenRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create revoked-user client: %v", err)
 	}
-	revoked, loadErr := revokedClient.LoadIndex(ctx, name, nil)
+	revoked, loadErr := revokedClient.LoadCollection(ctx, name, nil)
 	if loadErr != nil {
 		return // load already blocked — revocation enforced.
 	}
@@ -408,7 +408,7 @@ func rbacKMSName() string {
 // rbacRootClient builds a client authenticated as the service root.
 func rbacRootClient(t *testing.T) *cyborgdb.Client {
 	t.Helper()
-	client, err := cyborgdb.NewClient(testBaseURL(), os.Getenv("CYBORGDB_SERVICE_ROOT_KEY"))
+	client, err := cyborgdb.NewClient(testBaseURL(), os.Getenv("CYBORGDB_ROOT_API_KEY"))
 	if err != nil {
 		t.Fatalf("Failed to create root client: %v", err)
 	}
@@ -417,12 +417,12 @@ func rbacRootClient(t *testing.T) *cyborgdb.Client {
 
 // rbacTryUserIndex is rbacUserIndex without the fatal: the cross-tenant tests
 // below expect the load itself to be denied, so the error is the result.
-func rbacTryUserIndex(ctx context.Context, apiKey, name string) (*cyborgdb.EncryptedIndex, error) {
+func rbacTryUserIndex(ctx context.Context, apiKey, name string) (*cyborgdb.Collection, error) {
 	client, err := cyborgdb.NewClient(testBaseURL(), apiKey)
 	if err != nil {
 		return nil, err
 	}
-	return client.LoadIndex(ctx, name, nil)
+	return client.LoadCollection(ctx, name, nil)
 }
 
 // rbacStatus is the HTTP status behind err, or 0 when no response came back.
@@ -518,10 +518,10 @@ func TestRBACUserKeyCannotReachAnotherIndex(t *testing.T) {
 	otherName := generateUniqueName("rbac_other_")
 	dim := int32(rbacDimension)
 	kmsName := rbacKMSName()
-	other, err := root.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: otherName,
-		KmsName:   &kmsName,
-		Dimension: &dim,
+	other, err := root.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: otherName,
+		KmsName:        &kmsName,
+		Dimension:      &dim,
 	})
 	if err != nil {
 		t.Fatalf("CreateIndex (other tenant) failed: %v", err)
@@ -529,7 +529,7 @@ func TestRBACUserKeyCannotReachAnotherIndex(t *testing.T) {
 	defer func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cleanCancel()
-		_ = other.DeleteIndex(cleanCtx)
+		_ = other.DeleteCollection(cleanCtx)
 	}()
 
 	ids, vectors := rbacSeed()
@@ -546,20 +546,20 @@ func TestRBACUserKeyCannotReachAnotherIndex(t *testing.T) {
 	// Cross-tenant access must be denied on every path — at load or at use.
 	for _, tc := range []struct {
 		name string
-		call func(*cyborgdb.EncryptedIndex) error
+		call func(*cyborgdb.Collection) error
 	}{
-		{"query", func(i *cyborgdb.EncryptedIndex) error {
+		{"query", func(i *cyborgdb.Collection) error {
 			_, err := i.Query(ctx, cyborgdb.QueryParams{
 				QueryVector: []float32{0.1, 0.2, 0.3, 0.4}, TopK: 1,
 			})
 			return err
 		}},
-		{"upsert", func(i *cyborgdb.EncryptedIndex) error {
+		{"upsert", func(i *cyborgdb.Collection) error {
 			return i.Upsert(ctx, cyborgdb.VectorItems{{
 				Id: "x", Vector: []float32{0.0, 0.0, 0.0, 1.0},
 			}})
 		}},
-		{"get", func(i *cyborgdb.EncryptedIndex) error {
+		{"get", func(i *cyborgdb.Collection) error {
 			_, err := i.Get(ctx, []string{"a"}, []string{"vector"})
 			return err
 		}},
@@ -593,10 +593,10 @@ func TestRBACListIndexesUnderAUserKeyIsScopedOrDenied(t *testing.T) {
 	hiddenName := generateUniqueName("rbac_hidden_")
 	dim := int32(rbacDimension)
 	kmsName := rbacKMSName()
-	hidden, err := root.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName: hiddenName,
-		KmsName:   &kmsName,
-		Dimension: &dim,
+	hidden, err := root.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: hiddenName,
+		KmsName:        &kmsName,
+		Dimension:      &dim,
 	})
 	if err != nil {
 		t.Fatalf("CreateIndex (hidden) failed: %v", err)
@@ -604,7 +604,7 @@ func TestRBACListIndexesUnderAUserKeyIsScopedOrDenied(t *testing.T) {
 	defer func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cleanCancel()
-		_ = hidden.DeleteIndex(cleanCtx)
+		_ = hidden.DeleteCollection(cleanCtx)
 	}()
 
 	out, err := index.CreateUser(ctx, []string{"read"})
@@ -617,7 +617,7 @@ func TestRBACListIndexesUnderAUserKeyIsScopedOrDenied(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create user client: %v", err)
 	}
-	listed, err := userClient.ListIndexes(ctx)
+	listed, err := userClient.ListCollections(ctx)
 	if err != nil {
 		// refusing outright is an acceptable contract
 		if code := rbacStatus(err); code != http.StatusForbidden {

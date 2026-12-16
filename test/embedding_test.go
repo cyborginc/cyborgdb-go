@@ -88,15 +88,15 @@ func TestEmbeddingModelCatalog(t *testing.T) {
 	}
 }
 
-func newEmbeddingIndex(t *testing.T, model string, dimension *int32) (*cyborgdb.EncryptedIndex, error) {
+func newEmbeddingIndex(t *testing.T, model string, dimension *int32) (*cyborgdb.Collection, error) {
 	t.Helper()
 	client := newIsolatedClient(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	index, err := client.CreateIndex(ctx, &cyborgdb.CreateIndexParams{
-		IndexName:      generateUniqueName("embed_"),
-		IndexKey:       generateRandomKey(),
+	index, err := client.CreateCollection(ctx, &cyborgdb.CreateCollectionParams{
+		CollectionName: generateUniqueName("embed_"),
+		EncryptionKey:  generateRandomKey(),
 		EmbeddingModel: &model,
 		Dimension:      dimension,
 	})
@@ -106,7 +106,7 @@ func newEmbeddingIndex(t *testing.T, model string, dimension *int32) (*cyborgdb.
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cleanCancel()
-		_ = index.DeleteIndex(cleanCtx)
+		_ = index.DeleteCollection(cleanCtx)
 	})
 	return index, nil
 }
@@ -172,7 +172,7 @@ func TestEmbeddingDimensionMatchingTheModelAccepted(t *testing.T) {
 	assertIndexDimension(t, index, embedModelDim)
 }
 
-func assertIndexDimension(t *testing.T, index *cyborgdb.EncryptedIndex, want int32) {
+func assertIndexDimension(t *testing.T, index *cyborgdb.Collection, want int32) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -200,7 +200,7 @@ func TestEmbeddingRoundTrip(t *testing.T) {
 		ids[i] = row[0]
 		text := row[1]
 		item := cyborgdb.VectorItem{Id: row[0]}
-		item.SetContents(cyborgdb.Contents{String: &text})
+		item.Document = &text
 		items[i] = item
 	}
 	if upErr := index.Upsert(ctx, items); upErr != nil {
@@ -210,7 +210,7 @@ func TestEmbeddingRoundTrip(t *testing.T) {
 
 	topHit := func(text string) string {
 		resp, qErr := index.Query(ctx, cyborgdb.QueryParams{
-			QueryContents: &text,
+			QueryDocument: &text,
 			TopK:          1,
 		})
 		if qErr != nil {
@@ -235,14 +235,14 @@ func TestEmbeddingRoundTrip(t *testing.T) {
 		}
 	}
 
-	resp, err := index.Get(ctx, []string{"fox"}, []string{"contents", "vector"})
+	resp, err := index.Get(ctx, []string{"fox"}, []string{"document", "vector"})
 	if err != nil {
 		t.Fatalf("Get failed: %v", err)
 	}
 	if len(resp.Results) != 1 {
 		t.Fatalf("expected one row, got %d", len(resp.Results))
 	}
-	if got := resp.Results[0].GetContents(); got != embedCorpus[0][1] {
+	if got := resp.Results[0].GetDocument(); got != embedCorpus[0][1] {
 		t.Errorf("contents = %q, want %q", got, embedCorpus[0][1])
 	}
 	if got := len(resp.Results[0].Vector); got != embedModelDim {

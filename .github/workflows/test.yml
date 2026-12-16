@@ -9,6 +9,68 @@ on:
     branches: [main]
 
 jobs:
+  # The committed client must be what update-openapi-client.sh generates from
+  # the newest cyborgdb-service on CodeArtifact cyborg-dev, whose dev builds
+  # follow the service's main branch: regenerate and fail on any change,
+  # including a file added or removed. A service change to the contract fails
+  # this until the client is regenerated.
+  generated:
+    name: generated client matches the newest service
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.21'
+
+      # The generator runs through npx.
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Load CodeArtifact account ID from 1Password
+        uses: 1password/load-secrets-action@v5
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_TOKEN }}
+          CA_AWS_ACCOUNT_ID: "op://CyborgDB/CyborgDB Dev/CA_AWS_ACCOUNT_ID"
+
+      - name: Get CodeArtifact pip index URL
+        id: ca-url
+        uses: ./.github/workflows/actions/codeartifact-pip-url
+        with:
+          aws-account-id: ${{ env.CA_AWS_ACCOUNT_ID }}
+          role-to-assume: arn:aws:iam::${{ env.CA_AWS_ACCOUNT_ID }}:role/CyborgGitHubActionsS3Role
+          codeartifact-repository: cyborg-dev
+
+      - name: Regenerate
+        env:
+          PIP_INDEX_URL: ${{ steps.ca-url.outputs.pip-index-url }}
+        run: ./update-openapi-client.sh
+
+      - name: Fail if regeneration changed anything
+        run: |
+          changes="$(git status --porcelain)"
+          if [ -n "$changes" ]; then
+            echo "::error::The committed OpenAPI client differs from what update-openapi-client.sh generates from the newest cyborgdb-service. Run it and commit the result."
+            echo "$changes"
+            git diff --stat
+            exit 1
+          fi
+
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -26,40 +88,10 @@ jobs:
           version: v2.12.2
           args: --config .golangci.yml
 
-  compute_version:
-    runs-on: ubuntu-latest
-    outputs:
-      env: ${{ steps.compute.outputs.env }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Compute environment
-        id: compute
-        run: |
-          # For PRs and main branch pushes, use dev environment
-          # For tags, determine based on tag pattern
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${{ github.ref_name }}"
-            if [[ "$TAG" == *"rc"* ]]; then
-              echo "env=staging" >> $GITHUB_OUTPUT
-            else
-              echo "env=prod" >> $GITHUB_OUTPUT
-            fi
-          else
-            # Default to dev for PRs and main branch
-            echo "env=dev" >> $GITHUB_OUTPUT
-          fi
-
   test:
     runs-on: ubuntu-latest
     # Deliberately not gated on lint: a formatting nit should not stop the
-    # suite from running and reporting. compute_version stays because the test
-    # job reads its `env` output. Both still gate the PR.
-    needs: [compute_version]
+    # suite from running and reporting. Both still gate the PR.
     permissions:
       contents: read
       id-token: write
@@ -73,7 +105,9 @@ jobs:
         with:
           go-version: '1.21'
 
+      # The service runs on its own pinned interpreter, in its own venv.
       - name: Set up Python for server
+        id: service-python
         uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -84,7 +118,7 @@ jobs:
           export-env: true
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_TOKEN }}
-          CYBORGDB_API_KEY: "op://CyborgDB/CyborgDB ${{ needs.compute_version.outputs.env == 'dev' && 'Dev' || needs.compute_version.outputs.env == 'staging' && 'Staging' || 'Prod' }}/CYBORGDB_API_KEY_STANDARD"
+          CYBORGDB_LICENSE_KEY: "op://CyborgDB/CyborgDB Dev/CYBORGDB_API_KEY_STANDARD"
 
       # BYOK creds for the KMS registry slots written by the "Write KMS registry
       # config" step below (aws-kms-self-test / aws-secrets-self-test). export-env is
@@ -138,38 +172,33 @@ jobs:
           cat "${{ runner.temp }}/cyborgdb.yaml"
 
       - name: Load CodeArtifact account ID from 1Password
-        if: needs.compute_version.outputs.env != 'prod'
         uses: 1password/load-secrets-action@v5
         with:
           export-env: true
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_TOKEN }}
-          CA_AWS_ACCOUNT_ID: "op://CyborgDB/CyborgDB ${{ needs.compute_version.outputs.env == 'dev' && 'Dev' || 'Staging' }}/CA_AWS_ACCOUNT_ID"
+          CA_AWS_ACCOUNT_ID: "op://CyborgDB/CyborgDB Dev/CA_AWS_ACCOUNT_ID"
 
       - name: Get CodeArtifact pip index URL
-        if: needs.compute_version.outputs.env != 'prod'
         id: ca-url
         uses: ./.github/workflows/actions/codeartifact-pip-url
         with:
           aws-account-id: ${{ env.CA_AWS_ACCOUNT_ID }}
           role-to-assume: arn:aws:iam::${{ env.CA_AWS_ACCOUNT_ID }}:role/CyborgGitHubActionsS3Role
-          codeartifact-repository: ${{ needs.compute_version.outputs.env == 'dev' && 'cyborg-dev' || 'cyborg-staging' }}
-
-      - name: Export PIP_INDEX_URL
-        if: needs.compute_version.outputs.env != 'prod'
-        run: echo "PIP_INDEX_URL=${{ steps.ca-url.outputs.pip-index-url }}" >> $GITHUB_ENV
-
-      - name: Install service dependencies
-        run: |
-          # Install CPU-only torch
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          # Install optional test dependencies
-          pip install sentence-transformers
+          codeartifact-repository: cyborg-dev
 
       - name: Install cyborgdb-service
+        env:
+          PIP_INDEX_URL: ${{ steps.ca-url.outputs.pip-index-url }}
         run: |
-          # For dev/staging, PIP_INDEX_URL points at CodeArtifact (PyPI upstream). For prod, it is unset and pip falls back to PyPI.
-          pip install "cyborgdb-service[embeddings,kms-aws]" --pre
+          "${{ steps.service-python.outputs.python-path }}" -m venv "$RUNNER_TEMP/service-venv"
+          # Install CPU-only torch so the [embeddings] extra below does not pull
+          # the much larger CUDA build.
+          "$RUNNER_TEMP/service-venv/bin/pip" install torch --index-url https://download.pytorch.org/whl/cpu
+          # PIP_INDEX_URL points at CodeArtifact (PyPI upstream), so the private
+          # build resolves from there; --pre takes the newest dev build, as the
+          # generated job does. Matches the cyborgdb-py and cyborgdb-js SDK workflows.
+          "$RUNNER_TEMP/service-venv/bin/pip" install "cyborgdb-service[embeddings,kms-aws]" --pre
 
       ## TODO - Add a test for Lite version
 
@@ -181,6 +210,9 @@ jobs:
       - name: Test with Standard version
         id: test-standard
         env:
+          # The key the tests' clients send. Authentication is off in this pass,
+          # so the service accepts any key; the license key is a handy non-empty one.
+          CYBORGDB_API_KEY: ${{ env.CYBORGDB_LICENSE_KEY }}
           # KMS slot names test/kms_byok_test.go gates on — they name the
           # registry slots written by the "Write KMS registry config" step.
           CYBORGDB_KMS_NAME_REAL: aws-kms-self-test
@@ -199,13 +231,12 @@ jobs:
           # wrong principal when the service reaches KMS / Secrets Manager.
           unset AWS_SESSION_TOKEN
           # Set up environment for Standard
-          export CYBORGDB_API_KEY="${CYBORGDB_API_KEY}"
           export CYBORGDB_DB_TYPE=disk
           export CYBORGDB_SERVICE_LOG_LEVEL=DEBUG
           export CYBORGDB_BASE_URL=http://localhost:8000
           
           # Start the service with Standard API key
-          nohup cyborgdb-service > server-standard.log 2>&1 &
+          nohup "$RUNNER_TEMP/service-venv/bin/cyborgdb-service" > server-standard.log 2>&1 &
           echo $! > server-standard.pid
           
           # Wait for service to be ready
@@ -232,21 +263,23 @@ jobs:
           # Stop standard server
           kill $(cat server-standard.pid) || true
 
-      # RBAC pass. CYBORGDB_SERVICE_ROOT_KEY switches the service from "auth
+      # RBAC pass. CYBORGDB_ROOT_API_KEY switches the service from "auth
       # disabled" to "auth required" for every request, so RBAC cannot share the
       # service instance above — it needs its own, started with the key. The
-      # licensed CYBORGDB_API_KEY doubles as the root key, so this needs no
-      # additional secret.
+      # license key doubles as the root key, mirroring cyborgdb-service's
+      # e2e-test.yml, so this needs no additional secret. The tests' clients send
+      # it as their API key too.
       #
       # Without this step test/rbac_users_test.go skips on every run: it needs
       # both a root key and a KMS slot, and neither was ever set here.
       - name: RBAC tests
         if: ${{ !cancelled() && steps.test-standard.outcome != 'skipped' }}
         env:
-          CYBORGDB_SERVICE_ROOT_KEY: ${{ env.CYBORGDB_API_KEY }}
+          CYBORGDB_ROOT_API_KEY: ${{ env.CYBORGDB_LICENSE_KEY }}
+          CYBORGDB_API_KEY: ${{ env.CYBORGDB_LICENSE_KEY }}
           # Same registry slots and BYOK credentials as the main test step —
-          # user keys resolve the index KEK server-side, so RBAC only works
-          # against a KMS-backed index.
+          # user keys resolve the collection KEK server-side, so RBAC only works
+          # against a KMS-backed collection.
           CYBORGDB_KMS_NAME_REAL: aws-kms-self-test
           CYBORGDB_KMS_NAME_SM: aws-secrets-self-test
           CYBORGDB_CONFIG_FILE: ${{ runner.temp }}/cyborgdb.yaml
@@ -261,7 +294,7 @@ jobs:
 
           # Fail loudly rather than letting the suite skip silently — a skip
           # here would mean this setup broke and nobody noticed.
-          : "${CYBORGDB_SERVICE_ROOT_KEY:?root key is empty; RBAC tests would skip}"
+          : "${CYBORGDB_ROOT_API_KEY:?root key is empty; RBAC tests would skip}"
           : "${CYBORGDB_KMS_NAME_REAL:?KMS slot is empty; RBAC tests would skip}"
 
           # Stop the non-RBAC service and wait for the port to free up. The
@@ -287,11 +320,11 @@ jobs:
           export CYBORGDB_DB_TYPE=disk
           export CYBORGDB_SERVICE_LOG_LEVEL=DEBUG
           export CYBORGDB_BASE_URL=http://localhost:8000
-          # Fresh data directory so this service does not inherit indexes
+          # Fresh data directory so this service does not inherit collections
           # created while authentication was disabled.
           export CYBORGDB_DISK_PATH="${RUNNER_TEMP}/cyborgdb-rbac-disk"
 
-          nohup cyborgdb-service > server-rbac.log 2>&1 &
+          nohup "$RUNNER_TEMP/service-venv/bin/cyborgdb-service" > server-rbac.log 2>&1 &
           echo $! > server-rbac.pid
 
           # /v1/health is unauthenticated, so it stays a valid readiness probe.
@@ -311,7 +344,7 @@ jobs:
           # /v1/health is unauthenticated either way, so it cannot tell this
           # service from a stale auth-disabled one. An unkeyed call to a guarded
           # route can: with RBAC on it must be rejected.
-          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/v1/indexes/list)
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/v1/collections/list)
           if [ "$code" != "401" ] && [ "$code" != "403" ]; then
             echo "expected 401/403 from an unkeyed request, got $code — RBAC is not enabled"
             cat server-rbac.log
