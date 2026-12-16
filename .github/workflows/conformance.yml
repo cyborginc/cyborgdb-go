@@ -176,7 +176,6 @@ jobs:
           GH_TOKEN: ${{ secrets.CYBORGDB_TESTS_TOKEN }}
           CONFORMANCE_LOG_KEY: ${{ steps.run-secrets.outputs.CONFORMANCE_LOG_KEY }}
           CYBORGDB_LICENSE_KEY: ${{ steps.run-secrets.outputs.CYBORGDB_LICENSE_KEY }}
-          CYBORGDB_TESTS_SERVICE_API_KEY: ${{ steps.run-secrets.outputs.CYBORGDB_LICENSE_KEY }}
           CYBORGDB_KMS_NAME_REAL: aws-kms-self-test
           CYBORGDB_KMS_NAME_SM: aws-secrets-self-test
           CYBORGDB_CONFIG_FILE: ${{ runner.temp }}/cyborgdb.yaml
@@ -188,6 +187,12 @@ jobs:
           # The static BYOK key must not be combined with the OIDC session token
           # left in the env by the CodeArtifact step.
           unset AWS_SESSION_TOKEN
+          # The root key the runner starts the service with and hands to the SDK
+          # under test. Any non-empty value works and it is not the license key,
+          # so a fresh one per run keeps the license out of the SDK's process.
+          CYBORGDB_TESTS_SERVICE_API_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::$CYBORGDB_TESTS_SERVICE_API_KEY"
+          export CYBORGDB_TESTS_SERVICE_API_KEY
           cyborgdb-tests/tools/ci/sdk-conformance.sh
 
       # Only the encrypted bundle (conformance-logs.tar.gz.enc) is in OUT_DIR.
