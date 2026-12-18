@@ -1,27 +1,27 @@
-* @truman-cyborg @ahellegit
+* @truman-cyborg @ahellegit @kkopczynski-cyborg @JimA-cyborg
 
 # Tests, test tooling, and testing docs: QA (@lubna-khalid) is auto-requested
 # alongside the code owners. Keep this block last: the last matching pattern wins.
-test/                 @truman-cyborg @ahellegit @lubna-khalid
-tests/                @truman-cyborg @ahellegit @lubna-khalid
-__tests__/            @truman-cyborg @ahellegit @lubna-khalid
-testing/              @truman-cyborg @ahellegit @lubna-khalid
-integration_tests/    @truman-cyborg @ahellegit @lubna-khalid
-load_tests/           @truman-cyborg @ahellegit @lubna-khalid
-*_test.go             @truman-cyborg @ahellegit @lubna-khalid
-*_test.py             @truman-cyborg @ahellegit @lubna-khalid
-test_*.py             @truman-cyborg @ahellegit @lubna-khalid
-conftest.py           @truman-cyborg @ahellegit @lubna-khalid
-pytest.ini            @truman-cyborg @ahellegit @lubna-khalid
-*.test.ts             @truman-cyborg @ahellegit @lubna-khalid
-*.test.tsx            @truman-cyborg @ahellegit @lubna-khalid
-*.test.js             @truman-cyborg @ahellegit @lubna-khalid
-*.spec.ts             @truman-cyborg @ahellegit @lubna-khalid
-*.spec.js             @truman-cyborg @ahellegit @lubna-khalid
-jest.config.*         @truman-cyborg @ahellegit @lubna-khalid
-vitest.config.*       @truman-cyborg @ahellegit @lubna-khalid
-playwright.config.*   @truman-cyborg @ahellegit @lubna-khalid
-TESTING.md            @truman-cyborg @ahellegit @lubna-khalid
-*TEST*.md             @truman-cyborg @ahellegit @lubna-khalid
-*Test*.md             @truman-cyborg @ahellegit @lubna-khalid
-*testing*.md          @truman-cyborg @ahellegit @lubna-khalid
+test/                 @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+tests/                @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+__tests__/            @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+testing/              @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+integration_tests/    @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+load_tests/           @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*_test.go             @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*_test.py             @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+test_*.py             @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+conftest.py           @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+pytest.ini            @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*.test.ts             @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*.test.tsx            @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*.test.js             @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*.spec.ts             @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*.spec.js             @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+jest.config.*         @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+vitest.config.*       @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+playwright.config.*   @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+TESTING.md            @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*TEST*.md             @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*Test*.md             @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
+*testing*.md          @truman-cyborg @ahellegit @lubna-khalid @kkopczynski-cyborg @JimA-cyborg
