@@ -61,7 +61,7 @@ import (
 
 func main() {
     // Initialize the client
-    client, err := cyborgdb.NewClient("https://localhost:8000", "your-api-key", false)
+    client, err := cyborgdb.NewClient("http://localhost:8000", "your-api-key", false)
     if err != nil {
         log.Fatal(err)
     }
@@ -115,7 +115,7 @@ func main() {
     queryParams := cyborgdb.QueryParams{
         QueryVector: queryVector,
         TopK:        10,
-        Include:     []string{"metadata"},
+        Include:     []string{"distance", "metadata"},
     }
     response, err := collection.Query(context.Background(), queryParams)
     if err != nil {
@@ -162,7 +162,7 @@ if err != nil {
 complexFilter := map[string]interface{}{
     "$and": []map[string]interface{}{
         {"category": "greeting"},
-        {"metadata.score": map[string]interface{}{"$gt": 0.8}},
+        {"score": map[string]interface{}{"$gt": 0.8}},
         {"language": map[string]interface{}{"$in": []string{"en", "fr"}}},
     },
 }
@@ -252,11 +252,11 @@ request carrying both with a 400. To hold the key yourself, pass
 
 > **How slots are configured.** A `kms.registry` slot is added to the
 > service's `cyborgdb.yaml` by your **cyborgdb-service operator** — not
-> from the SDK. Each slot declares one provider (`aws-kms`, `aws`,
-> or `none`) plus the AWS identifiers needed to wrap/unwrap data keys.
+> from the SDK. Each slot declares one provider (`aws-kms` or
+> `aws`) plus the AWS identifiers needed to wrap/unwrap data keys.
 > For real-KMS slots (`aws-kms` / `aws`), set-up also requires IAM
-> work on the customer's AWS account; see `BYOK.md` in the
-> cyborgdb-service repo for the full operator + customer walkthrough.
+> work on the customer's AWS account; see the
+> [KMS and BYOK guide](https://docs.cyborg.co/versions/latest/service/guides/advanced/kms-byok) for the full operator + customer walkthrough.
 > From the SDK side, you only need the slot name your operator
 > provisioned.
 
